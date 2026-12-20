@@ -18,6 +18,20 @@ This is a Kotlin Multiplatform project targeting Android, iOS, Web, Desktop (JVM
 
 * [/server](./server/src/main/kotlin) is for the Ktor server application.
 
+### Local backend
+
+The server needs PostgreSQL + PostGIS, which runs in Docker:
+
+```shell
+docker compose up -d            # start the database
+./gradlew :server:importOsm     # import places of Almaty from OpenStreetMap (re-run to sync)
+./gradlew :server:run           # start the API on http://localhost:8080
+```
+
+Database settings come from environment variables `DB_URL`, `DB_USER`, `DB_PASSWORD`
+(defaults match `docker-compose.yml`). `OSM_AREA_ID` selects the city for the import.
+Server tests use Testcontainers, so Docker must be running.
+
 ### Running the apps
 
 Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:

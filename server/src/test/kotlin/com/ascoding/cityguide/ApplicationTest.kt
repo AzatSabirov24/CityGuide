@@ -3,6 +3,7 @@ package com.ascoding.cityguide
 import com.ascoding.cityguide.api.ApiContract
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.Place
+import com.ascoding.cityguide.places.FakePlacesRepository
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
@@ -23,7 +24,7 @@ class ApplicationTest {
 
     @Test
     fun `places are filtered by category`() = testApplication {
-        application { module() }
+        application { module(FakePlacesRepository()) }
 
         val response = jsonClient().get(ApiContract.PLACES_PATH) {
             parameter(ApiContract.PARAM_CATEGORY, Category.CAFE.apiName)
@@ -37,7 +38,7 @@ class ApplicationTest {
 
     @Test
     fun `all places are returned without category`() = testApplication {
-        application { module() }
+        application { module(FakePlacesRepository()) }
 
         val places = jsonClient().get(ApiContract.PLACES_PATH).body<List<Place>>()
 
@@ -46,7 +47,7 @@ class ApplicationTest {
 
     @Test
     fun `unknown category returns 400`() = testApplication {
-        application { module() }
+        application { module(FakePlacesRepository()) }
 
         val response = client.get(ApiContract.PLACES_PATH) {
             parameter(ApiContract.PARAM_CATEGORY, "casino")
