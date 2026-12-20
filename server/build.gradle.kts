@@ -33,7 +33,7 @@ dependencies {
 }
 
 // Импорт мест из OpenStreetMap в базу: ./gradlew :server:importOsm
-// Город задаётся переменной окружения OSM_AREA_ID (по умолчанию Алматы).
+// Города берутся из таблицы cities; IMPORT_CITY=bangkok — импорт одного города.
 tasks.register<JavaExec>("importOsm") {
     group = "application"
     description = "Imports places from OpenStreetMap (Overpass API) into the database"

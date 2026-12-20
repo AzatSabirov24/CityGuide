@@ -1,20 +1,29 @@
 package com.ascoding.cityguide.places
 
+import com.ascoding.cityguide.cities.CitiesRepository
+import com.ascoding.cityguide.cities.CityImportSource
 import com.ascoding.cityguide.model.Category
+import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.Place
 
-/** Репозиторий в памяти для тестов маршрутов: проверяем HTTP-слой без базы. */
+/** Репозитории в памяти для тестов маршрутов: проверяем HTTP-слой без базы. */
 class FakePlacesRepository(
-    private var places: List<Place> = samplePlaces,
+    private val placesByCity: MutableMap<String, List<Place>> = mutableMapOf("almaty" to samplePlaces),
 ) : PlacesRepository {
 
-    override suspend fun getPlaces(category: Category?, limit: Int): List<Place> =
-        places.filter { category == null || it.category == category }.take(limit)
+    override suspend fun getPlaces(query: PlacesQuery): List<Place> =
+        placesByCity[query.cityId].orEmpty()
+            .filter { query.category == null || it.category == query.category }
+            .filter { place ->
+                val bbox = query.bbox ?: return@filter true
+                place.lon in bbox.minLon..bbox.maxLon && place.lat in bbox.minLat..bbox.maxLat
+            }
+            .take(query.limit)
 
-    override suspend fun replaceAll(places: List<Place>): Int {
-        val removed = this.places.count { old -> places.none { it.id == old.id } }
-        this.places = places
-        return removed
+    override suspend fun replaceCityPlaces(cityId: String, places: List<Place>): Int {
+        val old = placesByCity[cityId].orEmpty()
+        placesByCity[cityId] = places
+        return old.count { o -> places.none { it.id == o.id } }
     }
 
     companion object {
@@ -24,6 +33,27 @@ class FakePlacesRepository(
             Place("node/3", "Аптека", Category.PHARMACY, 43.250, 76.930),
             Place("way/4", "Больница", Category.HOSPITAL, 43.220, 76.900),
             Place("way/5", "Университет", Category.UNIVERSITY, 43.225, 76.920),
+        )
+    }
+}
+
+class FakeCitiesRepository(
+    private val cities: List<City> = sampleCities,
+) : CitiesRepository {
+
+    override suspend fun getCities(query: String?): List<City> =
+        cities.filter { query.isNullOrBlank() || it.name.contains(query, ignoreCase = true) }
+
+    override suspend fun exists(cityId: String): Boolean = cities.any { it.id == cityId }
+
+    override suspend fun getImportSources(): List<CityImportSource> = emptyList()
+
+    override suspend fun markImported(cityId: String) = Unit
+
+    companion object {
+        val sampleCities = listOf(
+            City("almaty", "Алматы", "Казахстан", 43.2389, 76.8897),
+            City("bangkok", "Бангкок", "Таиланд", 13.7563, 100.5018),
         )
     }
 }
