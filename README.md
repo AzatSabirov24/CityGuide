@@ -12,7 +12,13 @@ This is a Kotlin Multiplatform project targeting Android, iOS, Web, Desktop (JVM
     Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./app/shared/src/jvmMain/kotlin)
     folder is the appropriate location.
 
-* [/core](./core/src) is for the code that will be shared between all targets in the project.
+* [/app/core/network](./app/core/network/src) — the Ktor HTTP client and the per-platform server address.
+* [/app/features](./app/features) — feature modules (`cities`, `places`): screen, ViewModel, repository
+  and a Navigation 3 entry. Features don't depend on each other; `:app:shared` wires them together
+  in `NavDisplay`.
+* [/build-logic](./build-logic) — convention plugins (`cityguide.kmp.library`, `cityguide.kmp.compose`,
+  `cityguide.feature`) with the shared setup of all KMP modules.
+* [/core](./core/src) — models and the API contract shared by the client and the server.
   The most important subfolder is [commonMain](./core/src/commonMain/kotlin). If preferred, you
   can add code to the platform-specific folders here too.
 
