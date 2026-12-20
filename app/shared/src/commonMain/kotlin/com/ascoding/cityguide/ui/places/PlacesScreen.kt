@@ -20,6 +20,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,18 +32,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ascoding.cityguide.AppContainer
 import com.ascoding.cityguide.model.Category
+import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.Place
 
-/** Точка входа экрана: создаёт ViewModel и подписывается на состояние. */
+/** Точка входа экрана: создаёт ViewModel для города и подписывается на состояние. */
 @Composable
 fun PlacesRoute(
-    viewModel: PlacesViewModel = viewModel { PlacesViewModel(AppContainer.placesRepository) },
+    city: City,
+    onChangeCity: () -> Unit,
+    // key: у каждого города своя ViewModel, иначе после смены города показался бы старый список
+    viewModel: PlacesViewModel = viewModel(key = "places-${city.id}") {
+        PlacesViewModel(city.id, AppContainer.placesRepository)
+    },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     PlacesScreen(
+        cityName = city.name,
         state = state,
         onCategorySelected = viewModel::onCategorySelected,
         onRetry = viewModel::onRetry,
+        onChangeCity = onChangeCity,
     )
 }
 
@@ -50,12 +59,19 @@ fun PlacesRoute(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlacesScreen(
+    cityName: String,
     state: PlacesUiState,
     onCategorySelected: (Category) -> Unit,
     onRetry: () -> Unit,
+    onChangeCity: () -> Unit,
 ) {
     Scaffold(
-        topBar = { TopAppBar(title = { Text("CityGuide") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text(cityName) },
+                actions = { TextButton(onClick = onChangeCity) { Text("Сменить город") } },
+            )
+        },
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
             CategoryChips(
@@ -102,9 +118,10 @@ private fun PlacesList(places: List<Place>) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         items(places, key = { it.id }) { place ->
             ListItem(
-                headlineContent = { Text(place.name) },
                 supportingContent = place.address?.let { address -> { Text(address) } },
-            )
+            ) {
+                Text(place.name)
+            }
             HorizontalDivider()
         }
     }

@@ -4,6 +4,17 @@ package com.ascoding.cityguide.api
 object ApiContract {
     const val SERVER_PORT = 8080
 
+    /** GET /cities?query=алм — список городов, необязательный поиск по названию. */
+    const val CITIES_PATH = "/cities"
+    const val PARAM_QUERY = "query"
+
+    /** GET /places?cityId=almaty&category=cafe&bbox=minLon,minLat,maxLon,maxLat&limit=200 */
     const val PLACES_PATH = "/places"
+    const val PARAM_CITY_ID = "cityId"
     const val PARAM_CATEGORY = "category"
+    const val PARAM_BBOX = "bbox"
+    const val PARAM_LIMIT = "limit"
+
+    const val DEFAULT_PLACES_LIMIT = 200
+    const val MAX_PLACES_LIMIT = 1000
 }

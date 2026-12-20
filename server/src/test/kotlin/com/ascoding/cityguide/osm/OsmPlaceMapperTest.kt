@@ -57,4 +57,19 @@ class OsmPlaceMapperTest {
         assertNull(OsmPlaceMapper.toPlace(noName))
         assertNull(OsmPlaceMapper.toPlace(noCoordinates))
     }
+
+    @Test
+    fun `name language priority is applied`() {
+        val element = OsmElement(
+            type = "node",
+            id = 1,
+            lat = 13.75,
+            lon = 100.5,
+            tags = mapOf("amenity" to "cafe", "name" to "ร้านกาแฟ", "name:en" to "Coffee Shop"),
+        )
+
+        assertEquals("Coffee Shop", OsmPlaceMapper.toPlace(element, listOf("en", "ru"))!!.name)
+        // Нет name:ru — берётся основное название
+        assertEquals("ร้านกาแฟ", OsmPlaceMapper.toPlace(element, listOf("ru"))!!.name)
+    }
 }
