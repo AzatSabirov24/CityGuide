@@ -9,14 +9,15 @@ import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 
 interface PlacesRepository {
-    suspend fun getPlaces(category: Category?): List<Place>
+    suspend fun getPlaces(cityId: String, category: Category?): List<Place>
 }
 
 internal class RemotePlacesRepository(
     private val client: HttpClient,
 ) : PlacesRepository {
-    override suspend fun getPlaces(category: Category?): List<Place> =
+    override suspend fun getPlaces(cityId: String, category: Category?): List<Place> =
         client.get(ApiContract.PLACES_PATH) {
+            parameter(ApiContract.PARAM_CITY_ID, cityId)
             category?.let { parameter(ApiContract.PARAM_CATEGORY, it.apiName) }
         }.body()
 }

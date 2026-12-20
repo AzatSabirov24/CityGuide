@@ -26,6 +26,7 @@ sealed interface PlacesContent {
 }
 
 class PlacesViewModel(
+    private val cityId: String,
     private val repository: PlacesRepository,
 ) : ViewModel() {
 
@@ -55,7 +56,7 @@ class PlacesViewModel(
 
         loadJob = viewModelScope.launch {
             val content = try {
-                PlacesContent.Success(repository.getPlaces(category))
+                PlacesContent.Success(repository.getPlaces(cityId, category))
             } catch (e: CancellationException) {
                 // Отмену нельзя «проглатывать», иначе корутина не завершится корректно.
                 throw e

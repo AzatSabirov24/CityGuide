@@ -1,44 +1,81 @@
 package com.ascoding.cityguide.osm
 
+import com.ascoding.cityguide.cities.CityImportSource
+import com.ascoding.cityguide.cities.PostgresCitiesRepository
 import com.ascoding.cityguide.db.DatabaseConfig
 import com.ascoding.cityguide.db.DatabaseFactory
 import com.ascoding.cityguide.places.PostgresPlacesRepository
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
+import kotlin.system.exitProcess
+import kotlin.time.Duration.Companion.seconds
 
 private val log = LoggerFactory.getLogger("ImportOsm")
 
 /**
- * Импорт мест города из OpenStreetMap в базу.
- * Запуск: ./gradlew :server:importOsm
+ * Импорт мест из OpenStreetMap в базу для городов из таблицы cities.
  *
- * Город задаётся id области в Overpass. Для административной границы
- * area id = 3_600_000_000 + id relation в OSM.
- * Алматы: relation 2465058 → area 3602465058.
+ *   ./gradlew :server:importOsm                         — все города
+ *   IMPORT_CITY=bangkok ./gradlew :server:importOsm     — один город
+ *
+ * Ошибка в одном городе не останавливает импорт остальных.
  */
 fun main() = runBlocking {
-    val areaId = System.getenv("OSM_AREA_ID")?.toLongOrNull() ?: ALMATY_AREA_ID
+    val database = DatabaseFactory.connect(DatabaseConfig.fromEnv())
+    val cities = PostgresCitiesRepository(database)
+    val places = PostgresPlacesRepository(database)
 
-    val elements = OverpassClient().use { it.query(buildQuery(areaId)).elements }
-    val places = elements.mapNotNull(OsmPlaceMapper::toPlace).distinctBy { it.id }
-    log.info("Overpass: {} объектов, подходят {}", elements.size, places.size)
+    val onlyCity = System.getenv("IMPORT_CITY")?.takeIf(String::isNotBlank)
+    val sources = cities.getImportSources().filter { onlyCity == null || it.id == onlyCity }
+    if (sources.isEmpty()) {
+        log.error("Нет городов для импорта (IMPORT_CITY={})", onlyCity)
+        exitProcess(1)
+    }
+
+    val failed = mutableListOf<String>()
+    OverpassClient().use { overpass ->
+        sources.forEachIndexed { index, city ->
+            // Пауза между городами, чтобы не перегружать публичный Overpass
+            if (index > 0) delay(PAUSE_BETWEEN_CITIES)
+            runCatching { importCity(city, overpass, places) }
+                .onSuccess { cities.markImported(city.id) }
+                .onFailure { error ->
+                    log.error("Импорт города {} не удался", city.id, error)
+                    failed += city.id
+                }
+        }
+    }
+
+    if (failed.isNotEmpty()) {
+        log.error("Импорт завершён с ошибками, не импортированы: {}", failed)
+        exitProcess(1)
+    }
+}
+
+private suspend fun importCity(
+    city: CityImportSource,
+    overpass: OverpassClient,
+    repository: PostgresPlacesRepository,
+) {
+    log.info("{}: запрос к Overpass…", city.id)
+    val elements = overpass.query(buildQuery(city.osmAreaId)).elements
+    val places = elements
+        .mapNotNull { OsmPlaceMapper.toPlace(it, city.nameLanguages) }
+        .distinctBy { it.id }
 
     // Пустой ответ почти наверняка значит сбой Overpass. Без этой проверки
-    // синхронизация удалила бы из базы все места.
-    check(places.isNotEmpty()) { "Overpass не вернул ни одного места, импорт отменён" }
+    // синхронизация удалила бы из базы все места города.
+    check(places.isNotEmpty()) { "Overpass не вернул ни одного места" }
 
-    val repository = PostgresPlacesRepository(DatabaseFactory.connect(DatabaseConfig.fromEnv()))
-    val removed = repository.replaceAll(places)
-
+    val removed = repository.replaceCityPlaces(city.id, places)
     log.info(
-        "Импорт завершён: сохранено {}, удалено устаревших {}. По категориям: {}",
-        places.size,
-        removed,
-        places.groupingBy { it.category }.eachCount(),
+        "{}: сохранено {}, удалено устаревших {}. По категориям: {}",
+        city.id, places.size, removed, places.groupingBy { it.category }.eachCount(),
     )
 }
 
-private const val ALMATY_AREA_ID = 3_602_465_058L
+private val PAUSE_BETWEEN_CITIES = 10.seconds
 
 /**
  * nwr — node, way и relation: кафе бывает и точкой, и контуром здания.

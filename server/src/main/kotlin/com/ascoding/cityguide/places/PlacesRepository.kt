@@ -1,10 +1,15 @@
 package com.ascoding.cityguide.places
 
+import com.ascoding.cityguide.api.ApiContract
+import com.ascoding.cityguide.db.GeographyBboxPrefilter
+import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.Place
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.between
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -14,41 +19,56 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import java.time.OffsetDateTime
 
+/** Параметры выборки мест. Всё, кроме города, необязательно. */
+data class PlacesQuery(
+    val cityId: String,
+    val category: Category? = null,
+    val bbox: BoundingBox? = null,
+    val limit: Int = ApiContract.DEFAULT_PLACES_LIMIT,
+)
+
 interface PlacesRepository {
-    suspend fun getPlaces(category: Category?, limit: Int = DEFAULT_LIMIT): List<Place>
+    suspend fun getPlaces(query: PlacesQuery): List<Place>
 
     /**
-     * Синхронизация с источником: добавляет новые места, обновляет изменившиеся
-     * и удаляет те, которых больше нет в выгрузке. Возвращает число удалённых.
+     * Синхронизация мест одного города с источником: добавляет новые, обновляет
+     * изменившиеся и удаляет те, которых больше нет в выгрузке. Места других
+     * городов не затрагиваются. Возвращает число удалённых.
      */
-    suspend fun replaceAll(places: List<Place>): Int
-
-    companion object {
-        /** Пока нет фильтра по области карты, ограничиваем размер ответа. */
-        const val DEFAULT_LIMIT = 200
-    }
+    suspend fun replaceCityPlaces(cityId: String, places: List<Place>): Int
 }
 
 class PostgresPlacesRepository(
     private val database: Database,
 ) : PlacesRepository {
 
-    override suspend fun getPlaces(category: Category?, limit: Int): List<Place> =
+    override suspend fun getPlaces(query: PlacesQuery): List<Place> =
         suspendTransaction(database) {
             PlacesTable.selectAll()
-                .where { if (category != null) PlacesTable.category eq category.apiName else Op.TRUE }
+                .where {
+                    var condition: Op<Boolean> = PlacesTable.cityId eq query.cityId
+                    query.category?.let { condition = condition and (PlacesTable.category eq it.apiName) }
+                    query.bbox?.let { bbox ->
+                        condition = condition and
+                            GeographyBboxPrefilter(PlacesTable, PlacesTable.LOCATION_COLUMN, bbox) and
+                            PlacesTable.lon.between(bbox.minLon, bbox.maxLon) and
+                            PlacesTable.lat.between(bbox.minLat, bbox.maxLat)
+                    }
+                    condition
+                }
                 .orderBy(PlacesTable.name to SortOrder.ASC)
-                .limit(limit)
+                .limit(query.limit)
                 .mapNotNull { it.toPlace() }
         }
 
-    override suspend fun replaceAll(places: List<Place>): Int =
+    override suspend fun replaceCityPlaces(cityId: String, places: List<Place>): Int =
         suspendTransaction(database) {
-            // Всё в одной транзакции: клиенты никогда не увидят «полуимпортированную» таблицу.
+            // Всё в одной транзакции: клиенты никогда не увидят «полуимпортированный» город.
             val syncStartedAt = OffsetDateTime.now()
 
             PlacesTable.batchUpsert(places, PlacesTable.id) { place ->
                 this[PlacesTable.id] = place.id
+                this[PlacesTable.cityId] = cityId
                 this[PlacesTable.name] = place.name
                 this[PlacesTable.category] = place.category.apiName
                 this[PlacesTable.lat] = place.lat
@@ -57,8 +77,10 @@ class PostgresPlacesRepository(
                 this[PlacesTable.updatedAt] = syncStartedAt
             }
 
-            // Всё, что не обновилось в этом импорте, исчезло из OSM
-            PlacesTable.deleteWhere { PlacesTable.updatedAt less syncStartedAt }
+            // Что не обновилось в этом импорте, исчезло из OSM. Только в пределах города!
+            PlacesTable.deleteWhere {
+                (PlacesTable.cityId eq cityId) and (PlacesTable.updatedAt less syncStartedAt)
+            }
         }
 
     private fun ResultRow.toPlace(): Place? {

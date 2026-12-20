@@ -27,12 +27,14 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun PlacesScreenPreview() {
     PlacesScreen(
+        cityName = "Алматы",
         state = PlacesUiState(
             content = PlacesContent.Success(
-                listOf(Place("1", "Столовая №1", Category.FOOD, 55.75, 37.62, "ул. Тверская, 1")),
+                listOf(Place("1", "Кофейня", Category.CAFE, 43.238, 76.945, "пр. Абая, 1")),
             ),
         ),
         onCategorySelected = {},
         onRetry = {},
+        onChangeCity = {},
     )
 }

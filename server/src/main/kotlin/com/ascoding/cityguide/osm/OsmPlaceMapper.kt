@@ -23,12 +23,18 @@ object OsmPlaceMapper {
 
     val supportedAmenities: Set<String> get() = amenityToCategory.keys
 
-    /** Возвращает null для объектов без названия, координат или с неподходящим amenity. */
-    fun toPlace(element: OsmElement): Place? {
+    /**
+     * Возвращает null для объектов без названия, координат или с неподходящим amenity.
+     *
+     * @param nameLanguages языки названия по приоритету: для ["en", "ru"] берётся
+     * name:en, затем name:ru, затем основное name (обычно на местном языке).
+     */
+    fun toPlace(element: OsmElement, nameLanguages: List<String> = listOf("ru")): Place? {
         val tags = element.tags
         val category = tags["amenity"]?.let(amenityToCategory::get) ?: return null
-        // Предпочитаем русское название, если оно указано отдельно
-        val name = (tags["name:ru"] ?: tags["name"])?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val name = (nameLanguages.map { "name:$it" } + "name")
+            .firstNotNullOfOrNull { key -> tags[key]?.trim()?.takeIf(String::isNotEmpty) }
+            ?: return null
         val lat = element.lat ?: element.center?.lat ?: return null
         val lon = element.lon ?: element.center?.lon ?: return null
 
