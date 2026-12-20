@@ -6,6 +6,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import com.ascoding.cityguide.model.Category
+import com.ascoding.cityguide.model.Place
+import com.ascoding.cityguide.ui.places.PlacesContent
+import com.ascoding.cityguide.ui.places.PlacesScreen
+import com.ascoding.cityguide.ui.places.PlacesUiState
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -20,6 +25,14 @@ class MainActivity : ComponentActivity() {
 
 @Preview
 @Composable
-fun AppAndroidPreview() {
-    App()
+fun PlacesScreenPreview() {
+    PlacesScreen(
+        state = PlacesUiState(
+            content = PlacesContent.Success(
+                listOf(Place("1", "Столовая №1", Category.FOOD, 55.75, 37.62, "ул. Тверская, 1")),
+            ),
+        ),
+        onCategorySelected = {},
+        onRetry = {},
+    )
 }

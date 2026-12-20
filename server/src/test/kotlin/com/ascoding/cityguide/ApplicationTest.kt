@@ -1,20 +1,57 @@
 package com.ascoding.cityguide
 
-import io.ktor.client.request.*
-import io.ktor.client.statement.*
-import io.ktor.http.*
-import io.ktor.server.testing.*
-import kotlin.test.*
+import com.ascoding.cityguide.api.ApiContract
+import com.ascoding.cityguide.model.Category
+import com.ascoding.cityguide.model.Place
+import io.ktor.client.call.body
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.http.HttpStatusCode
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.testing.ApplicationTestBuilder
+import io.ktor.server.testing.testApplication
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class ApplicationTest {
 
+    private fun ApplicationTestBuilder.jsonClient() = createClient {
+        install(ContentNegotiation) { json() }
+    }
+
     @Test
-    fun testRoot() = testApplication {
-        application {
-            module()
+    fun `places are filtered by category`() = testApplication {
+        application { module() }
+
+        val response = jsonClient().get(ApiContract.PLACES_PATH) {
+            parameter(ApiContract.PARAM_CATEGORY, Category.CAFE.apiName)
         }
-        val response = client.get("/")
+
         assertEquals(HttpStatusCode.OK, response.status)
-        assertEquals("Hello, Ktor!", response.bodyAsText())
+        val places = response.body<List<Place>>()
+        assertTrue(places.isNotEmpty())
+        assertTrue(places.all { it.category == Category.CAFE })
+    }
+
+    @Test
+    fun `all places are returned without category`() = testApplication {
+        application { module() }
+
+        val places = jsonClient().get(ApiContract.PLACES_PATH).body<List<Place>>()
+
+        assertEquals(Category.entries.toSet(), places.map { it.category }.toSet())
+    }
+
+    @Test
+    fun `unknown category returns 400`() = testApplication {
+        application { module() }
+
+        val response = client.get(ApiContract.PLACES_PATH) {
+            parameter(ApiContract.PARAM_CATEGORY, "casino")
+        }
+
+        assertEquals(HttpStatusCode.BadRequest, response.status)
     }
 }
