@@ -18,7 +18,25 @@ dependencies {
     implementation(libs.ktor.serverContentNegotiation)
     implementation(libs.ktor.serverCors)
     implementation(libs.ktor.serializationKotlinxJson)
+    implementation(libs.ktor.clientCio)
+    implementation(libs.ktor.clientContentNegotiation)
+    implementation(libs.exposed.core)
+    implementation(libs.exposed.jdbc)
+    implementation(libs.exposed.javaTime)
+    implementation(libs.flyway.core)
+    runtimeOnly(libs.flyway.postgresql)
+    implementation(libs.hikari)
+    runtimeOnly(libs.postgresql)
     testImplementation(libs.ktor.serverTestHost)
-    testImplementation(libs.ktor.clientContentNegotiation)
+    testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.kotlin.testJunit)
+}
+
+// Импорт мест из OpenStreetMap в базу: ./gradlew :server:importOsm
+// Город задаётся переменной окружения OSM_AREA_ID (по умолчанию Алматы).
+tasks.register<JavaExec>("importOsm") {
+    group = "application"
+    description = "Imports places from OpenStreetMap (Overpass API) into the database"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass = "com.ascoding.cityguide.osm.ImportOsmKt"
 }

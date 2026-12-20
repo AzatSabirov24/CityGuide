@@ -1,8 +1,10 @@
 package com.ascoding.cityguide
 
 import com.ascoding.cityguide.api.ApiContract
-import com.ascoding.cityguide.places.InMemoryPlacesRepository
+import com.ascoding.cityguide.db.DatabaseConfig
+import com.ascoding.cityguide.db.DatabaseFactory
 import com.ascoding.cityguide.places.PlacesRepository
+import com.ascoding.cityguide.places.PostgresPlacesRepository
 import com.ascoding.cityguide.places.placesRoutes
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -16,13 +18,19 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 
 fun main() {
-    embeddedServer(Netty, port = ApiContract.SERVER_PORT, host = "0.0.0.0", module = Application::module)
-        .start(wait = true)
+    val database = DatabaseFactory.connect(DatabaseConfig.fromEnv())
+    val placesRepository = PostgresPlacesRepository(database)
+
+    embeddedServer(Netty, port = ApiContract.SERVER_PORT, host = "0.0.0.0") {
+        module(placesRepository)
+    }.start(wait = true)
 }
 
-fun Application.module(
-    placesRepository: PlacesRepository = InMemoryPlacesRepository(),
-) {
+/**
+ * Зависимости передаются параметрами, а не создаются внутри:
+ * в тестах сюда подставляется фейковый репозиторий без базы.
+ */
+fun Application.module(placesRepository: PlacesRepository) {
     install(ContentNegotiation) {
         json()
     }

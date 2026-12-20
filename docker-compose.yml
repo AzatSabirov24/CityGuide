@@ -1,0 +1,27 @@
+# Локальное окружение для разработки: PostgreSQL + PostGIS.
+# Запуск: docker compose up -d   Остановка: docker compose down
+#
+# Образ imresamu/postgis — сборка от мейнтейнера docker-postgis с поддержкой arm64
+# (официальный postgis/postgis собирается только под amd64 и на Apple Silicon работает через эмуляцию).
+services:
+  db:
+    image: imresamu/postgis:18-3.6
+    container_name: cityguide-db
+    environment:
+      POSTGRES_DB: ${DB_NAME:-cityguide}
+      POSTGRES_USER: ${DB_USER:-cityguide}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-cityguide}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      # С PostgreSQL 18 данные лежат в /var/lib/postgresql/<версия>/docker,
+      # поэтому монтируем родительскую папку.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db-data:
