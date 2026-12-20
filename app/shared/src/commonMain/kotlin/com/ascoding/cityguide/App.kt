@@ -2,26 +2,60 @@ package com.ascoding.cityguide
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import com.ascoding.cityguide.model.City
-import com.ascoding.cityguide.ui.cities.CityPickerRoute
-import com.ascoding.cityguide.ui.places.PlacesRoute
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import androidx.savedstate.serialization.SavedStateConfiguration
+import com.ascoding.cityguide.feature.cities.navigation.CityPickerKey
+import com.ascoding.cityguide.feature.cities.navigation.cityPickerEntry
+import com.ascoding.cityguide.feature.cities.navigation.citiesNavKeys
+import com.ascoding.cityguide.feature.places.navigation.PlacesKey
+import com.ascoding.cityguide.feature.places.navigation.placesEntry
+import com.ascoding.cityguide.feature.places.navigation.placesNavKeys
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.polymorphic
 
 /**
- * Простая навигация на состоянии: выбран город — показываем места, нет — выбор города.
- * Следующим шагом заменится библиотекой навигации и сохранением выбранного города.
+ * Все ключи навигации. Back stack сохраняется через kotlinx.serialization,
+ * а на iOS и Web нет рефлексии — поэтому подклассы NavKey регистрируются явно.
  */
+private val navigationConfig = SavedStateConfiguration {
+    serializersModule = SerializersModule {
+        polymorphic(NavKey::class) {
+            citiesNavKeys()
+            placesNavKeys()
+        }
+    }
+}
+
 @Composable
 fun App() {
     MaterialTheme {
-        var selectedCity by remember { mutableStateOf<City?>(null) }
+        // Back stack — обычный список ключей, которым владеем мы сами
+        val backStack = rememberNavBackStack(navigationConfig, CityPickerKey)
 
-        when (val city = selectedCity) {
-            null -> CityPickerRoute(onCitySelected = { selectedCity = it })
-            else -> PlacesRoute(city = city, onChangeCity = { selectedCity = null })
-        }
+        NavDisplay(
+            backStack = backStack,
+            onBack = { backStack.removeLastOrNull() },
+            entryDecorators = listOf(
+                // Сохранение rememberSaveable-состояния каждого экрана
+                rememberSaveableStateHolderNavEntryDecorator(),
+                // Свой ViewModelStore на каждую запись: ViewModel очищается при уходе с экрана
+                rememberViewModelStoreNavEntryDecorator(),
+            ),
+            entryProvider = entryProvider {
+                cityPickerEntry(
+                    repository = AppContainer.citiesRepository,
+                    onCitySelected = { city -> backStack.add(PlacesKey(city)) },
+                )
+                placesEntry(
+                    repository = AppContainer.placesRepository,
+                    onChangeCity = { backStack.removeLastOrNull() },
+                )
+            },
+        )
     }
 }

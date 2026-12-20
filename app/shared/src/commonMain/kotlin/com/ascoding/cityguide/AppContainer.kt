@@ -1,10 +1,8 @@
 package com.ascoding.cityguide
 
-import com.ascoding.cityguide.data.CitiesRepository
-import com.ascoding.cityguide.data.PlacesRepository
-import com.ascoding.cityguide.data.RemoteCitiesRepository
-import com.ascoding.cityguide.data.RemotePlacesRepository
-import com.ascoding.cityguide.data.createHttpClient
+import com.ascoding.cityguide.core.network.createHttpClient
+import com.ascoding.cityguide.feature.cities.data.CitiesRepository
+import com.ascoding.cityguide.feature.places.data.PlacesRepository
 
 /**
  * Ручной DI на первое время: одна точка, где собираются зависимости.
@@ -13,6 +11,6 @@ import com.ascoding.cityguide.data.createHttpClient
 internal object AppContainer {
     private val httpClient by lazy { createHttpClient() }
 
-    val placesRepository: PlacesRepository by lazy { RemotePlacesRepository(httpClient) }
-    val citiesRepository: CitiesRepository by lazy { RemoteCitiesRepository(httpClient) }
+    val citiesRepository: CitiesRepository by lazy { CitiesRepository(httpClient) }
+    val placesRepository: PlacesRepository by lazy { PlacesRepository(httpClient) }
 }

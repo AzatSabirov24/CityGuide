@@ -1,6 +1,8 @@
 rootProject.name = "CityGuide"
 
 pluginManagement {
+    // Convention-плагины cityguide.* (общая настройка модулей)
+    includeBuild("build-logic")
     repositories {
         google {
             mavenContent {
@@ -34,6 +36,9 @@ plugins {
 include(":app:androidApp")
 include(":app:desktopApp")
 include(":app:shared")
+include(":app:core:network")
+include(":app:features:cities")
+include(":app:features:places")
 include(":app:webApp")
 include(":core")
 include(":server")
