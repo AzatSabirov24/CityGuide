@@ -25,6 +25,13 @@ data class PlacesUiState(
     val radiusKm: Int? = null,
     /** null, пока местоположение определяется или радиус не выбран. */
     val radiusCenter: RadiusCenter? = null,
+    /** Последнее известное местоположение; null, пока не определено. */
+    val userLocation: GeoPoint? = null,
+    /** Нажали «Моё местоположение» и ждём ответа. */
+    val locating: Boolean = false,
+    /** Куда перевести карту; сбрасывается в [PlacesViewModel.onFocused]. */
+    val focusTarget: GeoPoint? = null,
+    val locationFailed: Boolean = false,
     val content: PlacesContent = PlacesContent.Loading,
 )
 
@@ -44,6 +51,8 @@ class PlacesViewModel(
 
     private var loadJob: Job? = null
     private var locationTimeoutJob: Job? = null
+    private var focusTimeoutJob: Job? = null
+    private var focusWhenFound = false
 
     init {
         load(_state.value.selectedCategory)
@@ -70,9 +79,48 @@ class PlacesViewModel(
     /** Ответ может прийти и после таймаута (долго думали над разрешением) — тогда он уточнит список. */
     fun onLocationResult(location: GeoPoint?) {
         locationTimeoutJob?.cancel()
+        if (location != null) _state.update { it.copy(userLocation = location) }
         if (_state.value.radiusKm == null) return
         _state.update { it.copy(radiusCenter = radiusCenter(location, city)) }
         load(_state.value.selectedCategory)
+    }
+
+    /** После нажатия экран запрашивает местоположение и передаёт его в [onUserLocation]. */
+    fun onMyLocationClick() {
+        focusWhenFound = true
+        _state.update { it.copy(locating = true, locationFailed = false) }
+        focusTimeoutJob?.cancel()
+        focusTimeoutJob = viewModelScope.launch {
+            delay(LOCATION_TIMEOUT)
+            _state.update { it.copy(locating = false, locationFailed = true) }
+        }
+    }
+
+    /**
+     * Местоположение для точки на карте. Карту двигаем, только если пользователь нажал кнопку, —
+     * в том числе когда ответ пришёл после таймаута.
+     */
+    fun onUserLocation(location: GeoPoint?) {
+        focusTimeoutJob?.cancel()
+        val focus = focusWhenFound
+        focusWhenFound = false
+        _state.update {
+            it.copy(
+                userLocation = location ?: it.userLocation,
+                locating = false,
+                focusTarget = if (focus && location != null) location else it.focusTarget,
+                locationFailed = focus && location == null,
+            )
+        }
+    }
+
+    /** Сравниваем цель, чтобы завершение прошлой анимации не отменило новую. */
+    fun onFocused(target: GeoPoint) {
+        _state.update { if (it.focusTarget == target) it.copy(focusTarget = null) else it }
+    }
+
+    fun onLocationFailedShown() {
+        _state.update { it.copy(locationFailed = false) }
     }
 
     fun onRetry() {
