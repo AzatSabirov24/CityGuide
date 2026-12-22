@@ -6,7 +6,9 @@ import androidx.navigation3.runtime.NavKey
 import com.ascoding.cityguide.feature.places.PlaceDetailsScreen
 import com.ascoding.cityguide.feature.places.PlacesRoute
 import com.ascoding.cityguide.feature.places.PlacesViewModel
+import com.ascoding.cityguide.feature.places.RouteViewModel
 import com.ascoding.cityguide.feature.places.data.PlacesRepository
+import com.ascoding.cityguide.feature.places.data.RoutesRepository
 import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.Place
 import kotlinx.serialization.Serializable
@@ -22,22 +24,31 @@ data class PlaceDetailsKey(val place: Place) : NavKey
 
 fun EntryProviderScope<NavKey>.placesEntry(
     repository: PlacesRepository,
+    routesRepository: RoutesRepository,
     onChangeCity: () -> Unit,
     onOpenDetails: (Place) -> Unit,
+    /** Место, до которого попросили маршрут на экране подробностей. */
+    routeTo: () -> Place?,
+    onRouteHandled: () -> Unit,
 ) {
     entry<PlacesKey> { key ->
         PlacesRoute(
             city = key.city,
             onChangeCity = onChangeCity,
             onOpenDetails = onOpenDetails,
+            routeTo = routeTo(),
+            onRouteHandled = onRouteHandled,
             // У каждой записи свой ViewModelStore: другой город — другая ViewModel
             viewModel = viewModel { PlacesViewModel(key.city, repository) },
+            routeViewModel = viewModel { RouteViewModel(routesRepository) },
         )
     }
 }
 
-fun EntryProviderScope<NavKey>.placeDetailsEntry(onBack: () -> Unit) {
-    entry<PlaceDetailsKey> { key -> PlaceDetailsScreen(place = key.place, onBack = onBack) }
+fun EntryProviderScope<NavKey>.placeDetailsEntry(onBuildRoute: (Place) -> Unit, onBack: () -> Unit) {
+    entry<PlaceDetailsKey> { key ->
+        PlaceDetailsScreen(place = key.place, onBuildRoute = { onBuildRoute(key.place) }, onBack = onBack)
+    }
 }
 
 fun PolymorphicModuleBuilder<NavKey>.placesNavKeys() {

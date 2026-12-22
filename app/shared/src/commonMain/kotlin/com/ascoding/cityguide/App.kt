@@ -2,6 +2,10 @@ package com.ascoding.cityguide
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -17,6 +21,7 @@ import com.ascoding.cityguide.feature.places.navigation.PlacesKey
 import com.ascoding.cityguide.feature.places.navigation.placeDetailsEntry
 import com.ascoding.cityguide.feature.places.navigation.placesEntry
 import com.ascoding.cityguide.feature.places.navigation.placesNavKeys
+import com.ascoding.cityguide.model.Place
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 
@@ -38,6 +43,8 @@ fun App() {
     MaterialTheme {
         // Back stack — обычный список ключей, которым владеем мы сами
         val backStack = rememberNavBackStack(navigationConfig, CityPickerKey)
+        // Передаёт место с экрана подробностей на карту
+        var routeTo by remember { mutableStateOf<Place?>(null) }
 
         NavDisplay(
             backStack = backStack,
@@ -55,10 +62,19 @@ fun App() {
                 )
                 placesEntry(
                     repository = AppContainer.placesRepository,
+                    routesRepository = AppContainer.routesRepository,
                     onChangeCity = { backStack.removeLastOrNull() },
                     onOpenDetails = { place -> backStack.add(PlaceDetailsKey(place)) },
+                    routeTo = { routeTo },
+                    onRouteHandled = { routeTo = null },
                 )
-                placeDetailsEntry(onBack = { backStack.removeLastOrNull() })
+                placeDetailsEntry(
+                    onBuildRoute = { place ->
+                        routeTo = place
+                        backStack.removeLastOrNull()
+                    },
+                    onBack = { backStack.removeLastOrNull() },
+                )
             },
         )
     }

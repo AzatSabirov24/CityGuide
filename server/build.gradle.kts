@@ -19,6 +19,7 @@ dependencies {
     implementation(libs.ktor.serverCors)
     implementation(libs.ktor.serializationKotlinxJson)
     implementation(libs.ktor.clientCio)
+    implementation(libs.ktor.clientJava)
     implementation(libs.ktor.clientContentNegotiation)
     implementation(libs.exposed.core)
     implementation(libs.exposed.jdbc)

@@ -62,6 +62,7 @@ import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
+import com.ascoding.cityguide.model.TravelMode
 
 /** Точка входа экрана: подписывается на состояние ViewModel. */
 @Composable
@@ -69,11 +70,22 @@ internal fun PlacesRoute(
     city: City,
     onChangeCity: () -> Unit,
     onOpenDetails: (Place) -> Unit,
+    routeTo: Place?,
+    onRouteHandled: () -> Unit,
     viewModel: PlacesViewModel,
+    routeViewModel: RouteViewModel,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val route by routeViewModel.state.collectAsStateWithLifecycle()
     val requestLocation = rememberLocationRequester(viewModel::onLocationResult)
-    val requestUserLocation = rememberLocationRequester(viewModel::onUserLocation)
+    val requestUserLocation = rememberLocationRequester {
+        viewModel.onUserLocation(it)
+        routeViewModel.onLocation(it)
+    }
+    val buildRoute = { place: Place ->
+        routeViewModel.onRouteClick(place)
+        requestUserLocation()
+    }
     // Точку на карте показываем сразу; если отказали, повторный запрос — только по кнопке
     var locationRequested by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -82,9 +94,20 @@ internal fun PlacesRoute(
             requestUserLocation()
         }
     }
+    // Маршрут попросили на экране подробностей
+    LaunchedEffect(routeTo) {
+        if (routeTo != null) {
+            buildRoute(routeTo)
+            onRouteHandled()
+        }
+    }
     PlacesScreen(
         city = city,
         state = state,
+        route = route,
+        onBuildRoute = buildRoute,
+        onTravelModeSelected = routeViewModel::onModeSelected,
+        onCloseRoute = routeViewModel::onClose,
         onCategorySelected = viewModel::onCategorySelected,
         onRadiusSelected = { radiusKm ->
             viewModel.onRadiusSelected(radiusKm)
@@ -108,6 +131,10 @@ internal fun PlacesRoute(
 fun PlacesScreen(
     city: City,
     state: PlacesUiState,
+    route: RouteUiState?,
+    onBuildRoute: (Place) -> Unit,
+    onTravelModeSelected: (TravelMode) -> Unit,
+    onCloseRoute: () -> Unit,
     onCategorySelected: (Category) -> Unit,
     onRadiusSelected: (Int?) -> Unit,
     onMyLocationClick: () -> Unit,
@@ -147,7 +174,10 @@ fun PlacesScreen(
             )
             state.radiusKm?.let { RadiusLabel(it, state.radiusCenter?.origin) }
             if (isMapSupported) {
-                MapWithList(city, state, onMyLocationClick, onFocused, onRetry, onOpenDetails)
+                MapWithList(
+                    city, state, route, onBuildRoute, onTravelModeSelected, onCloseRoute,
+                    onMyLocationClick, onFocused, onRetry, onOpenDetails,
+                )
             } else {
                 PlacesContentOverlay(state, onRetry)
                 (state.content as? PlacesContent.Success)?.let { PlacesList(it.places, onOpenDetails) }
@@ -161,6 +191,10 @@ fun PlacesScreen(
 private fun MapWithList(
     city: City,
     state: PlacesUiState,
+    route: RouteUiState?,
+    onBuildRoute: (Place) -> Unit,
+    onTravelModeSelected: (TravelMode) -> Unit,
+    onCloseRoute: () -> Unit,
     onMyLocationClick: () -> Unit,
     onFocused: (GeoPoint) -> Unit,
     onRetry: () -> Unit,
@@ -176,13 +210,17 @@ private fun MapWithList(
         PlacesMap(
             city = city,
             places = places,
-            selected = selected,
+            selected = route?.place ?: selected,
             radiusKm = state.radiusKm,
             radiusCenter = state.radiusCenter,
             userLocation = state.userLocation,
             focusTarget = state.focusTarget,
             onFocused = onFocused,
-            onPlaceClick = { selectedId = it },
+            route = (route?.content as? RouteContent.Success)?.route,
+            onPlaceClick = {
+                selectedId = it
+                onCloseRoute()
+            },
         )
         PlacesContentOverlay(state, onRetry)
         Column(
@@ -192,9 +230,25 @@ private fun MapWithList(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 80.dp),
         ) {
             MyLocationButton(state.locating, onMyLocationClick, Modifier.align(Alignment.End))
-            selected?.let { PlaceCard(it, onOpenDetails = { onOpenDetails(it) }, onClose = { selectedId = null }) }
-            if (places.isNotEmpty()) {
-                Button(onClick = { listOpen = true }) { Text("Списком: ${places.size}") }
+            if (route != null) {
+                RoutePanel(
+                    state = route,
+                    onModeSelected = onTravelModeSelected,
+                    onRetry = { onBuildRoute(route.place) },
+                    onClose = onCloseRoute,
+                )
+            } else {
+                selected?.let {
+                    PlaceCard(
+                        place = it,
+                        onBuildRoute = { onBuildRoute(it) },
+                        onOpenDetails = { onOpenDetails(it) },
+                        onClose = { selectedId = null },
+                    )
+                }
+                if (places.isNotEmpty()) {
+                    Button(onClick = { listOpen = true }) { Text("Списком: ${places.size}") }
+                }
             }
         }
     }
@@ -243,7 +297,12 @@ private fun PlacesContentOverlay(state: PlacesUiState, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun PlaceCard(place: Place, onOpenDetails: () -> Unit, onClose: () -> Unit) {
+private fun PlaceCard(
+    place: Place,
+    onBuildRoute: () -> Unit,
+    onOpenDetails: () -> Unit,
+    onClose: () -> Unit,
+) {
     ElevatedCard(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 8.dp, bottom = 4.dp)) {
             Text(place.name, style = MaterialTheme.typography.titleMedium)
@@ -255,6 +314,7 @@ private fun PlaceCard(place: Place, onOpenDetails: () -> Unit, onClose: () -> Un
             Row(Modifier.align(Alignment.End)) {
                 TextButton(onClick = onClose) { Text("Закрыть") }
                 TextButton(onClick = onOpenDetails) { Text("Подробнее") }
+                TextButton(onClick = onBuildRoute) { Text("Маршрут") }
             }
         }
     }

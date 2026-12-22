@@ -7,8 +7,11 @@ import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.GeoCircle
 import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
+import com.ascoding.cityguide.model.Route
+import com.ascoding.cityguide.model.TravelMode
 import com.ascoding.cityguide.places.FakeCitiesRepository
 import com.ascoding.cityguide.places.FakePlacesRepository
+import com.ascoding.cityguide.routes.RouteService
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -26,7 +29,7 @@ import kotlin.test.assertTrue
 class ApplicationTest {
 
     private fun apiTest(block: suspend ApplicationTestBuilder.(HttpClient) -> Unit) = testApplication {
-        application { module(FakePlacesRepository(), FakeCitiesRepository()) }
+        application { module(FakePlacesRepository(), FakeCitiesRepository(), FakeRouteService) }
         block(createClient { install(ContentNegotiation) { json() } })
     }
 
@@ -97,5 +100,34 @@ class ApplicationTest {
         val found = client.get(ApiContract.CITIES_PATH) { parameter(ApiContract.PARAM_QUERY, "банг") }
             .body<List<City>>()
         assertEquals(listOf("bangkok"), found.map { it.id })
+    }
+
+    @Test
+    fun `route is returned and errors are mapped to status codes`() = apiTest { client ->
+        suspend fun route(from: String, to: String, mode: String) = client.get(ApiContract.ROUTE_PATH) {
+            parameter(ApiContract.PARAM_FROM, from)
+            parameter(ApiContract.PARAM_TO, to)
+            parameter(ApiContract.PARAM_MODE, mode)
+        }
+
+        val ok = route("76.945,43.238", "76.912,43.262", "foot")
+        assertEquals(HttpStatusCode.OK, ok.status)
+        assertEquals(GeoPoint(43.238, 76.945), ok.body<Route>().points.first())
+
+        assertEquals(HttpStatusCode.BadRequest, client.get(ApiContract.ROUTE_PATH).status)
+        assertEquals(HttpStatusCode.BadRequest, route("76.945", "76.9,43.2", "foot").status)
+        assertEquals(HttpStatusCode.BadRequest, route("NaN,43.2", "76.9,43.2", "foot").status)
+        assertEquals(HttpStatusCode.BadRequest, route("76.9,43.2", "76.9,43.2", "plane").status)
+        assertEquals(HttpStatusCode.BadRequest, route("76.9,43.2", "100.5,13.7", "car").status) // другой город
+        assertEquals(HttpStatusCode.NotFound, route("0,0", "0,0", "foot").status)
+        assertEquals(HttpStatusCode.BadGateway, route("1,1", "1,1", "foot").status)
+    }
+}
+
+private object FakeRouteService : RouteService {
+    override suspend fun findRoute(from: GeoPoint, to: GeoPoint, mode: TravelMode): Route? = when (from.lon) {
+        0.0 -> null
+        1.0 -> error("сервис упал")
+        else -> Route(1200, 900, listOf(from, to))
     }
 }
