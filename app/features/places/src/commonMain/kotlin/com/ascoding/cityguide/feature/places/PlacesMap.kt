@@ -59,6 +59,9 @@ internal fun PlacesMap(
     selected: Place?,
     radiusKm: Int?,
     radiusCenter: RadiusCenter?,
+    userLocation: GeoPoint?,
+    focusTarget: GeoPoint?,
+    onFocused: (GeoPoint) -> Unit,
     onPlaceClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -67,9 +70,10 @@ internal fun PlacesMap(
     val selectedColor = MaterialTheme.colorScheme.error
     val placesData = remember(places) { points(places) }
     val selectedData = remember(selected) { points(listOfNotNull(selected)) }
-    val userData = remember(radiusCenter) {
-        val user = radiusCenter?.takeIf { it.origin == RadiusOrigin.USER }?.point
-        GeoJsonData.Features(FeatureCollection(listOfNotNull(user?.let { Feature(Point(it.toPosition()), null) })))
+    val userData = remember(userLocation) {
+        GeoJsonData.Features(
+            FeatureCollection(listOfNotNull(userLocation?.let { Feature(Point(it.toPosition()), null) })),
+        )
     }
 
     val mapState = rememberMapState(
@@ -172,6 +176,22 @@ internal fun PlacesMap(
                     zoom = maxOf(mapState.cameraPosition.zoom, 16.0),
                 ),
             )
+        }
+    }
+
+    LaunchedEffect(focusTarget) {
+        if (focusTarget != null) {
+            try {
+                mapState.animateCamera(
+                    CameraUpdate(
+                        center = focusTarget.toPosition(),
+                        zoom = maxOf(mapState.cameraPosition.zoom, 15.0),
+                    ),
+                )
+            } finally {
+                // И при прерванной анимации: иначе карта прыгнет сюда ещё раз при возврате на экран
+                onFocused(focusTarget)
+            }
         }
     }
 
