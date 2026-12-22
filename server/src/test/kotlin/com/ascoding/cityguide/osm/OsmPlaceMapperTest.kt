@@ -72,4 +72,34 @@ class OsmPlaceMapperTest {
         // Нет name:ru — берётся основное название
         assertEquals("ร้านกาแฟ", OsmPlaceMapper.toPlace(element, listOf("ru"))!!.name)
     }
+
+    @Test
+    fun `details are mapped and normalized`() {
+        val place = cafe(
+            "opening_hours" to "Mo-Su 08:00-21:00",
+            "phone" to "+7 727 334 1156;7797",
+            "website" to "example.kz/menu",
+            "contact:instagram" to "https://www.instagram.com/kfc_kz/?hl=ru",
+            "cuisine" to "pizza;italian",
+        )
+
+        assertEquals("Mo-Su 08:00-21:00", place.openingHours)
+        assertEquals("+7 727 334 1156", place.phone)
+        assertEquals("https://example.kz/menu", place.website)
+        assertEquals("kfc_kz", place.instagram)
+        assertEquals("pizza;italian", place.cuisine)
+        assertEquals("qaganat_kz", cafe("contact:instagram" to "@qaganat_kz").instagram)
+    }
+
+    @Test
+    fun `unsafe or broken links are dropped`() {
+        listOf("javascript:alert(1)", "javascript://a.kz/%0aalert(1)", "intent://a.kz", "http://65/", "нет сайта").forEach {
+            assertNull(cafe("website" to it).website, it)
+        }
+        assertNull(cafe("contact:instagram" to "https://evil.com/x").instagram)
+    }
+
+    private fun cafe(vararg tags: Pair<String, String>) = OsmPlaceMapper.toPlace(
+        OsmElement("node", 1, 43.0, 76.0, tags = mapOf("amenity" to "cafe", "name" to "Кафе") + tags),
+    )!!
 }

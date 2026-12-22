@@ -20,5 +20,6 @@ private fun PlacesScreenPreview() {
         onRadiusSelected = {},
         onRetry = {},
         onChangeCity = {},
+        onOpenDetails = {},
     )
 }

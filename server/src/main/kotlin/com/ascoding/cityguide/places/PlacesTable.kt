@@ -17,6 +17,11 @@ object PlacesTable : Table("places") {
     val lat = double("lat")
     val lon = double("lon")
     val address = text("address").nullable()
+    val openingHours = text("opening_hours").nullable()
+    val phone = text("phone").nullable()
+    val website = text("website").nullable()
+    val instagram = text("instagram").nullable()
+    val cuisine = text("cuisine").nullable()
     val updatedAt = timestampWithTimeZone("updated_at")
 
     /** Имя вычисляемой колонки geography(Point) из миграции V1. */
