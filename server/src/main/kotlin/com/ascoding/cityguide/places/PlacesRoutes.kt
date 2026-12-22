@@ -4,13 +4,14 @@ import com.ascoding.cityguide.api.ApiContract
 import com.ascoding.cityguide.cities.CitiesRepository
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
+import com.ascoding.cityguide.model.GeoCircle
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 
 /**
- * GET /places?cityId=almaty&category=cafe&bbox=minLon,minLat,maxLon,maxLat&limit=200
+ * GET /places?cityId=almaty&category=cafe&bbox=minLon,minLat,maxLon,maxLat&near=lon,lat,radiusMeters&limit=200
  * cityId обязателен, остальные параметры — нет.
  */
 fun Route.placesRoutes(places: PlacesRepository, cities: CitiesRepository) {
@@ -34,6 +35,12 @@ fun Route.placesRoutes(places: PlacesRepository, cities: CitiesRepository) {
             return@get call.respond(HttpStatusCode.BadRequest, "Invalid bbox, expected minLon,minLat,maxLon,maxLat")
         }
 
+        val rawNear = params[ApiContract.PARAM_NEAR]
+        val near = rawNear?.let(GeoCircle::parseOrNull)
+        if (rawNear != null && near == null) {
+            return@get call.respond(HttpStatusCode.BadRequest, "Invalid near, expected lon,lat,radiusMeters")
+        }
+
         val rawLimit = params[ApiContract.PARAM_LIMIT]
         val limit = rawLimit?.toIntOrNull()
         if (rawLimit != null && (limit == null || limit !in 1..ApiContract.MAX_PLACES_LIMIT)) {
@@ -48,6 +55,7 @@ fun Route.placesRoutes(places: PlacesRepository, cities: CitiesRepository) {
             cityId = cityId,
             category = category,
             bbox = bbox,
+            near = near,
             limit = limit ?: ApiContract.DEFAULT_PLACES_LIMIT,
         )
         call.respond(places.getPlaces(query))

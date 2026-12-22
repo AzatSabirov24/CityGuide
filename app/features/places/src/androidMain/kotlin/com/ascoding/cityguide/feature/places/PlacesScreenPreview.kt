@@ -16,6 +16,7 @@ private fun PlacesScreenPreview() {
             ),
         ),
         onCategorySelected = {},
+        onRadiusSelected = {},
         onRetry = {},
         onChangeCity = {},
     )

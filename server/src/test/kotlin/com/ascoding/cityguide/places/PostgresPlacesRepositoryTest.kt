@@ -5,6 +5,8 @@ import com.ascoding.cityguide.db.DatabaseConfig
 import com.ascoding.cityguide.db.DatabaseFactory
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
+import com.ascoding.cityguide.model.GeoCircle
+import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -70,6 +72,26 @@ class PostgresPlacesRepositoryTest {
         val found = places.getPlaces(PlacesQuery(ALMATY, bbox = BoundingBox(76.94, 43.235, 76.96, 43.25)))
 
         assertEquals(listOf("Внутри"), found.map { it.name })
+    }
+
+    @Test
+    fun `near returns places inside the radius, closest first`() = runBlocking {
+        // 0,01° широты — около 1,11 км
+        places.replaceCityPlaces(
+            ALMATY,
+            listOf(
+                Place("node/30", "А далеко", Category.CAFE, 43.2600, 76.9450), // ~2,2 км
+                Place("node/31", "Б рядом", Category.CAFE, 43.2480, 76.9450),  // ~0,9 км
+                Place("node/32", "В здесь", Category.CAFE, 43.2401, 76.9450),
+            ),
+        )
+        suspend fun near(radius: Int, limit: Int = 10) = places
+            .getPlaces(PlacesQuery(ALMATY, near = GeoCircle(GeoPoint(43.2400, 76.9450), radius), limit = limit))
+            .map { it.name }
+
+        assertEquals(listOf("В здесь", "Б рядом"), near(1000))
+        assertEquals(listOf("В здесь", "Б рядом", "А далеко"), near(5000))
+        assertEquals(listOf("В здесь"), near(5000, limit = 1))
     }
 
     @Test

@@ -2,8 +2,11 @@ package com.ascoding.cityguide.places
 
 import com.ascoding.cityguide.api.ApiContract
 import com.ascoding.cityguide.db.GeographyBboxPrefilter
+import com.ascoding.cityguide.db.GeographyDistance
+import com.ascoding.cityguide.db.GeographyWithin
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
+import com.ascoding.cityguide.model.GeoCircle
 import com.ascoding.cityguide.model.Place
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
@@ -24,6 +27,8 @@ data class PlacesQuery(
     val cityId: String,
     val category: Category? = null,
     val bbox: BoundingBox? = null,
+    /** Места в радиусе от точки; результат сортируется от ближних к дальним. */
+    val near: GeoCircle? = null,
     val limit: Int = ApiContract.DEFAULT_PLACES_LIMIT,
 )
 
@@ -54,7 +59,16 @@ class PostgresPlacesRepository(
                             PlacesTable.lon.between(bbox.minLon, bbox.maxLon) and
                             PlacesTable.lat.between(bbox.minLat, bbox.maxLat)
                     }
+                    query.near?.let {
+                        condition = condition and GeographyWithin(PlacesTable, PlacesTable.LOCATION_COLUMN, it)
+                    }
                     condition
+                }
+                .apply {
+                    // Сначала ближайшие: limit не должен отрезать то, что рядом
+                    query.near?.let {
+                        orderBy(GeographyDistance(PlacesTable, PlacesTable.LOCATION_COLUMN, it.center) to SortOrder.ASC)
+                    }
                 }
                 .orderBy(PlacesTable.name to SortOrder.ASC)
                 .limit(query.limit)

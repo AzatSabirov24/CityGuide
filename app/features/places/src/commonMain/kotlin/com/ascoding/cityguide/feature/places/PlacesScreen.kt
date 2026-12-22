@@ -14,7 +14,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -24,11 +30,19 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ascoding.cityguide.feature.places.location.rememberLocationRequester
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.Place
@@ -41,10 +55,15 @@ internal fun PlacesRoute(
     viewModel: PlacesViewModel,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val requestLocation = rememberLocationRequester(viewModel::onLocationResult)
     PlacesScreen(
         cityName = city.name,
         state = state,
         onCategorySelected = viewModel::onCategorySelected,
+        onRadiusSelected = { radiusKm ->
+            viewModel.onRadiusSelected(radiusKm)
+            if (radiusKm != null) requestLocation()
+        },
         onRetry = viewModel::onRetry,
         onChangeCity = onChangeCity,
     )
@@ -57,6 +76,7 @@ fun PlacesScreen(
     cityName: String,
     state: PlacesUiState,
     onCategorySelected: (Category) -> Unit,
+    onRadiusSelected: (Int?) -> Unit,
     onRetry: () -> Unit,
     onChangeCity: () -> Unit,
 ) {
@@ -64,7 +84,10 @@ fun PlacesScreen(
         topBar = {
             TopAppBar(
                 title = { Text(cityName) },
-                actions = { TextButton(onClick = onChangeCity) { Text("Сменить город") } },
+                actions = {
+                    TextButton(onClick = onChangeCity) { Text("Сменить город") }
+                    RadiusFilter(selectedKm = state.radiusKm, onSelected = onRadiusSelected)
+                },
             )
         },
     ) { padding ->
@@ -74,18 +97,60 @@ fun PlacesScreen(
                 selected = state.selectedCategory,
                 onSelected = onCategorySelected,
             )
+            state.radiusKm?.let { RadiusLabel(it, state.radiusCenter?.origin) }
             when (val content = state.content) {
                 PlacesContent.Loading -> CenteredBox { CircularProgressIndicator() }
                 is PlacesContent.Error -> ErrorState(content.message, onRetry)
                 is PlacesContent.Success ->
                     if (content.places.isEmpty()) {
-                        CenteredBox { Text("Здесь пока ничего нет") }
+                        CenteredBox { Text(if (state.radiusKm == null) "Здесь пока ничего нет" else "В этом радиусе ничего нет") }
                     } else {
                         PlacesList(content.places)
                     }
             }
         }
     }
+}
+
+@Composable
+private fun RadiusFilter(selectedKm: Int?, onSelected: (Int?) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                imageVector = FilterIcon,
+                contentDescription = "Фильтр по расстоянию",
+                tint = if (selectedKm != null) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            (listOf(null) + radiusOptionsKm).forEach { km ->
+                DropdownMenuItem(
+                    text = { Text(if (km == null) "Весь город" else "До $km км") },
+                    leadingIcon = { RadioButton(selected = km == selectedKm, onClick = null) },
+                    onClick = {
+                        expanded = false
+                        onSelected(km)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadiusLabel(radiusKm: Int, origin: RadiusOrigin?) {
+    Text(
+        text = when (origin) {
+            null -> "Определяем ваше местоположение…"
+            RadiusOrigin.USER -> "До $radiusKm км от вас"
+            RadiusOrigin.CITY_CENTER_NO_LOCATION -> "До $radiusKm км от центра города: геолокация недоступна"
+            RadiusOrigin.CITY_CENTER_USER_FAR -> "До $radiusKm км от центра города: вы не в этом городе"
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+    )
 }
 
 @Composable
@@ -153,3 +218,10 @@ private val Category.title: String
         Category.PHARMACY -> "Аптеки"
         Category.UNIVERSITY -> "Вузы"
     }
+
+/** Material-иконка filter_list: ради одной иконки не тянем библиотеку иконок. */
+private val FilterIcon: ImageVector by lazy {
+    ImageVector.Builder("FilterList", 24.dp, 24.dp, 24f, 24f)
+        .addPath(addPathNodes("M10,18h4v-2h-4v2zM3,6v2h18V6H3zM6,13h12v-2H6v2z"), fill = SolidColor(Color.Black))
+        .build()
+}
