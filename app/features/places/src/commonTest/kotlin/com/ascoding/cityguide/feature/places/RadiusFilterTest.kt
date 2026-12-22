@@ -1,6 +1,7 @@
 package com.ascoding.cityguide.feature.places
 
 import com.ascoding.cityguide.model.City
+import com.ascoding.cityguide.model.GeoCircle
 import com.ascoding.cityguide.model.GeoPoint
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,5 +23,14 @@ class RadiusFilterTest {
             RadiusCenter(center, RadiusOrigin.CITY_CENTER_USER_FAR),
             radiusCenter(GeoPoint(21.0285, 105.8542), almaty), // Ханой
         )
+    }
+
+    @Test
+    fun boundsContainCircle() {
+        val bounds = boundsOf(GeoCircle(center, 1000))
+        val north = GeoPoint(bounds.maxLat, center.lon)
+        val east = GeoPoint(center.lat, bounds.maxLon)
+        assertEquals(1000.0, center.distanceMetersTo(north), 5.0)
+        assertEquals(1000.0, center.distanceMetersTo(east), 5.0)
     }
 }

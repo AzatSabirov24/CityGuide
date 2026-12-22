@@ -1,18 +1,24 @@
 package com.ascoding.cityguide.feature.places
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -20,6 +26,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
@@ -32,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +65,7 @@ internal fun PlacesRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val requestLocation = rememberLocationRequester(viewModel::onLocationResult)
     PlacesScreen(
-        cityName = city.name,
+        city = city,
         state = state,
         onCategorySelected = viewModel::onCategorySelected,
         onRadiusSelected = { radiusKm ->
@@ -69,11 +77,11 @@ internal fun PlacesRoute(
     )
 }
 
-/** Stateless-экран: только отрисовка состояния, удобно для превью и тестов. */
+/** Главный экран города: карта, а список открывается поверх неё. Только отрисовка состояния. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlacesScreen(
-    cityName: String,
+    city: City,
     state: PlacesUiState,
     onCategorySelected: (Category) -> Unit,
     onRadiusSelected: (Int?) -> Unit,
@@ -83,7 +91,7 @@ fun PlacesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(cityName) },
+                title = { Text(city.name) },
                 actions = {
                     TextButton(onClick = onChangeCity) { Text("Сменить город") }
                     RadiusFilter(selectedKm = state.radiusKm, onSelected = onRadiusSelected)
@@ -98,16 +106,93 @@ fun PlacesScreen(
                 onSelected = onCategorySelected,
             )
             state.radiusKm?.let { RadiusLabel(it, state.radiusCenter?.origin) }
-            when (val content = state.content) {
-                PlacesContent.Loading -> CenteredBox { CircularProgressIndicator() }
-                is PlacesContent.Error -> ErrorState(content.message, onRetry)
-                is PlacesContent.Success ->
-                    if (content.places.isEmpty()) {
-                        CenteredBox { Text(if (state.radiusKm == null) "Здесь пока ничего нет" else "В этом радиусе ничего нет") }
-                    } else {
-                        PlacesList(content.places)
-                    }
+            if (isMapSupported) {
+                MapWithList(city, state, onRetry)
+            } else {
+                PlacesContentOverlay(state, onRetry)
+                (state.content as? PlacesContent.Success)?.let { PlacesList(it.places, onPlaceClick = null) }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MapWithList(city: City, state: PlacesUiState, onRetry: () -> Unit) {
+    val places = (state.content as? PlacesContent.Success)?.places.orEmpty()
+    var listOpen by rememberSaveable { mutableStateOf(false) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Сменили категорию или радиус — выбранного места в новом списке может не быть
+    val selected = remember(places, selectedId) { places.find { it.id == selectedId } }
+
+    Box(Modifier.fillMaxSize()) {
+        PlacesMap(
+            city = city,
+            places = places,
+            selected = selected,
+            radiusKm = state.radiusKm,
+            radiusCenter = state.radiusCenter,
+            onPlaceClick = { selectedId = it },
+        )
+        PlacesContentOverlay(state, onRetry)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            // Снизу — отступ под подпись OpenStreetMap: по лицензии она должна быть видна
+            modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 80.dp),
+        ) {
+            selected?.let { PlaceCard(it, onClose = { selectedId = null }) }
+            if (places.isNotEmpty()) {
+                Button(onClick = { listOpen = true }) { Text("Списком: ${places.size}") }
+            }
+        }
+    }
+
+    if (listOpen) {
+        ModalBottomSheet(onDismissRequest = { listOpen = false }) {
+            PlacesList(
+                places = places,
+                onPlaceClick = { place ->
+                    selectedId = place.id
+                    listOpen = false
+                },
+            )
+        }
+    }
+}
+
+/** Загрузка, ошибка и пустой результат. */
+@Composable
+private fun PlacesContentOverlay(state: PlacesUiState, onRetry: () -> Unit) {
+    when (val content = state.content) {
+        PlacesContent.Loading -> CenteredBox { CircularProgressIndicator() }
+        is PlacesContent.Error -> CenteredBox { Card { ErrorState(content.message, onRetry) } }
+        is PlacesContent.Success -> if (content.places.isEmpty()) {
+            CenteredBox {
+                Card {
+                    Text(
+                        text = if (state.radiusKm == null) "Здесь пока ничего нет" else "В этом радиусе ничего нет",
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaceCard(place: Place, onClose: () -> Unit) {
+    ElevatedCard(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(16.dp)) {
+                Text(place.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = place.address ?: place.category.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onClose) { Text("Закрыть") }
         }
     }
 }
@@ -174,10 +259,11 @@ private fun CategoryChips(
 }
 
 @Composable
-private fun PlacesList(places: List<Place>) {
+private fun PlacesList(places: List<Place>, onPlaceClick: ((Place) -> Unit)?) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         items(places, key = { it.id }) { place ->
             ListItem(
+                modifier = if (onPlaceClick != null) Modifier.clickable { onPlaceClick(place) } else Modifier,
                 supportingContent = place.address?.let { address -> { Text(address) } },
             ) {
                 Text(place.name)
@@ -189,17 +275,17 @@ private fun PlacesList(places: List<Place>) {
 
 @Composable
 private fun ErrorState(message: String, onRetry: () -> Unit) {
-    CenteredBox {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 24.dp),
-            )
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = onRetry) { Text("Повторить") }
-        }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.padding(24.dp),
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onRetry) { Text("Повторить") }
     }
 }
 

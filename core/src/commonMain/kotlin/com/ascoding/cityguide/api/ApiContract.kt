@@ -17,5 +17,7 @@ object ApiContract {
     const val PARAM_LIMIT = "limit"
 
     const val DEFAULT_PLACES_LIMIT = 200
-    const val MAX_PLACES_LIMIT = 1000
+    // ponytail: карта грузит категорию города целиком (в Бангкоке 4272 заведения);
+    // станет больше — загружать по видимой области через bbox
+    const val MAX_PLACES_LIMIT = 5000
 }
