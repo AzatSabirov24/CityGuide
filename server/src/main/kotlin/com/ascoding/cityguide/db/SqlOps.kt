@@ -1,8 +1,12 @@
 package com.ascoding.cityguide.db
 
 import com.ascoding.cityguide.model.BoundingBox
+import com.ascoding.cityguide.model.GeoCircle
+import com.ascoding.cityguide.model.GeoPoint
 import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.DoubleColumnType
+import org.jetbrains.exposed.v1.core.Expression
+import org.jetbrains.exposed.v1.core.IntegerColumnType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.QueryBuilder
 import org.jetbrains.exposed.v1.core.TextColumnType
@@ -35,6 +39,42 @@ class GeographyBboxPrefilter(
         }
         append(", 4326)::geography")
     }
+}
+
+/** `ST_DWithin(location, точка, метры)` — точная проверка радиуса, сама использует GiST-индекс. */
+class GeographyWithin(
+    private val table: Table,
+    private val geographyColumn: String,
+    private val circle: GeoCircle,
+) : Op<Boolean>() {
+    override fun toQueryBuilder(queryBuilder: QueryBuilder) = queryBuilder {
+        append("ST_DWithin(${table.tableName}.$geographyColumn, ")
+        appendPoint(circle.center)
+        append(", ")
+        registerArgument(IntegerColumnType(), circle.radiusMeters)
+        append(")")
+    }
+}
+
+/** Расстояние до точки в метрах, для сортировки. */
+class GeographyDistance(
+    private val table: Table,
+    private val geographyColumn: String,
+    private val point: GeoPoint,
+) : Expression<Double>() {
+    override fun toQueryBuilder(queryBuilder: QueryBuilder) = queryBuilder {
+        append("ST_Distance(${table.tableName}.$geographyColumn, ")
+        appendPoint(point)
+        append(")")
+    }
+}
+
+private fun QueryBuilder.appendPoint(point: GeoPoint) {
+    append("ST_SetSRID(ST_MakePoint(")
+    registerArgument(DoubleColumnType(), point.lon)
+    append(", ")
+    registerArgument(DoubleColumnType(), point.lat)
+    append("), 4326)::geography")
 }
 
 /**

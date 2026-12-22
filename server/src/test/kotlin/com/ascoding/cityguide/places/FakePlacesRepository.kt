@@ -4,6 +4,7 @@ import com.ascoding.cityguide.cities.CitiesRepository
 import com.ascoding.cityguide.cities.CityImportSource
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
+import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
 
 /** Репозитории в памяти для тестов маршрутов: проверяем HTTP-слой без базы. */
@@ -17,6 +18,10 @@ class FakePlacesRepository(
             .filter { place ->
                 val bbox = query.bbox ?: return@filter true
                 place.lon in bbox.minLon..bbox.maxLon && place.lat in bbox.minLat..bbox.maxLat
+            }
+            .filter { place ->
+                val near = query.near ?: return@filter true
+                near.center.distanceMetersTo(GeoPoint(place.lat, place.lon)) <= near.radiusMeters
             }
             .take(query.limit)
 

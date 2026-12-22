@@ -23,7 +23,7 @@ fun EntryProviderScope<NavKey>.placesEntry(
             city = key.city,
             onChangeCity = onChangeCity,
             // У каждой записи свой ViewModelStore: другой город — другая ViewModel
-            viewModel = viewModel { PlacesViewModel(key.city.id, repository) },
+            viewModel = viewModel { PlacesViewModel(key.city, repository) },
         )
     }
 }
