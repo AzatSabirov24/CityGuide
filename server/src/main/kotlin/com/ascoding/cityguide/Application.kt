@@ -9,6 +9,9 @@ import com.ascoding.cityguide.db.DatabaseFactory
 import com.ascoding.cityguide.places.PlacesRepository
 import com.ascoding.cityguide.places.PostgresPlacesRepository
 import com.ascoding.cityguide.places.placesRoutes
+import com.ascoding.cityguide.routes.OsrmRouteService
+import com.ascoding.cityguide.routes.RouteService
+import com.ascoding.cityguide.routes.routeRoutes
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import io.ktor.server.application.Application
@@ -27,7 +30,7 @@ fun main() {
     val citiesRepository = PostgresCitiesRepository(database)
 
     embeddedServer(Netty, port = ApiContract.SERVER_PORT, host = "0.0.0.0") {
-        module(placesRepository, citiesRepository)
+        module(placesRepository, citiesRepository, OsrmRouteService())
     }.start(wait = true)
 }
 
@@ -38,6 +41,7 @@ fun main() {
 fun Application.module(
     placesRepository: PlacesRepository,
     citiesRepository: CitiesRepository,
+    routeService: RouteService,
 ) {
     install(ContentNegotiation) {
         // Подробности есть не у всех мест: пустые поля не отправляем
@@ -55,5 +59,6 @@ fun Application.module(
         }
         citiesRoutes(citiesRepository)
         placesRoutes(placesRepository, citiesRepository)
+        routeRoutes(routeService)
     }
 }

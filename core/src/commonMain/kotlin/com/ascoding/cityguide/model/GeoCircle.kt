@@ -1,5 +1,6 @@
 package com.ascoding.cityguide.model
 
+import kotlinx.serialization.Serializable
 import kotlin.math.PI
 import kotlin.math.asin
 import kotlin.math.cos
@@ -7,6 +8,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+@Serializable
 data class GeoPoint(val lat: Double, val lon: Double) {
     init {
         require(lon in -180.0..180.0) { "Longitude must be in -180..180" }
@@ -21,8 +23,18 @@ data class GeoPoint(val lat: Double, val lon: Double) {
         return 2 * EARTH_RADIUS_METERS * asin(sqrt(a.coerceAtMost(1.0)))
     }
 
-    private companion object {
-        const val EARTH_RADIUS_METERS = 6_371_000.0
+    /** `lon,lat`: сначала долгота, как и в [BoundingBox]. */
+    fun toQueryValue(): String = "$lon,$lat"
+
+    companion object {
+        private const val EARTH_RADIUS_METERS = 6_371_000.0
+
+        /** null, если строка не является корректной точкой. */
+        fun parseOrNull(value: String): GeoPoint? {
+            val (lon, lat) = value.split(",").map { it.trim().toDoubleOrNull() ?: return null }
+                .takeIf { it.size == 2 } ?: return null
+            return runCatching { GeoPoint(lat, lon) }.getOrNull()
+        }
     }
 }
 

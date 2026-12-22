@@ -3,20 +3,27 @@ package com.ascoding.cityguide.feature.places
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.GeoCircle
 import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
+import com.ascoding.cityguide.model.Route
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
+import org.maplibre.compose.camera.CameraFit
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.camera.CameraUpdate
 import org.maplibre.compose.expressions.dsl.asString
@@ -27,9 +34,12 @@ import org.maplibre.compose.expressions.dsl.format
 import org.maplibre.compose.expressions.dsl.not
 import org.maplibre.compose.expressions.dsl.span
 import org.maplibre.compose.expressions.dsl.textOffset
+import org.maplibre.compose.expressions.value.LineCap
+import org.maplibre.compose.expressions.value.LineJoin
 import org.maplibre.compose.expressions.value.SymbolAnchor
 import org.maplibre.compose.interaction.ClickResult
 import org.maplibre.compose.layers.CircleLayer
+import org.maplibre.compose.layers.LineLayer
 import org.maplibre.compose.layers.SymbolLayer
 import org.maplibre.compose.map.LocalMapState
 import org.maplibre.compose.map.MaplibreMap
@@ -37,9 +47,11 @@ import org.maplibre.compose.map.rememberMapState
 import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.compose.sources.rememberGeoJsonSource
 import org.maplibre.compose.style.BaseStyle
+import org.maplibre.compose.util.DpPadding
 import org.maplibre.spatialk.geojson.BoundingBox
 import org.maplibre.spatialk.geojson.Feature
 import org.maplibre.spatialk.geojson.FeatureCollection
+import org.maplibre.spatialk.geojson.LineString
 import org.maplibre.spatialk.geojson.Point
 import org.maplibre.spatialk.geojson.Position
 
@@ -62,6 +74,7 @@ internal fun PlacesMap(
     userLocation: GeoPoint?,
     focusTarget: GeoPoint?,
     onFocused: (GeoPoint) -> Unit,
+    route: Route?,
     onPlaceClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -76,6 +89,14 @@ internal fun PlacesMap(
         )
     }
 
+    val routeData = remember(route) {
+        // Линии нужны хотя бы две точки
+        val line = route?.points?.takeIf { it.size >= 2 }?.let { points -> LineString(points.map { it.toPosition() }) }
+        GeoJsonData.Features(FeatureCollection(listOfNotNull(line?.let { Feature(it, null) })))
+    }
+    var mapHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
+
     val mapState = rememberMapState(
         baseStyle = BaseStyle.Uri(MAP_STYLE),
         initialCameraPosition = CameraPosition(center = Position(city.lon, city.lat), zoom = 12.0),
@@ -85,6 +106,14 @@ internal fun PlacesMap(
             cluster = true
             clusterMaxZoom = 14
         }
+        LineLayer(
+            id = "route",
+            source = rememberGeoJsonSource(routeData),
+            color = const(UserColor),
+            width = const(5.dp),
+            cap = const(LineCap.Round),
+            join = const(LineJoin.Round),
+        )
         CircleLayer(
             id = "clusters",
             source = source,
@@ -163,13 +192,13 @@ internal fun PlacesMap(
 
     // Выбрали радиус — показываем его целиком
     LaunchedEffect(radiusKm, radiusCenter) {
-        if (radiusKm != null && radiusCenter != null) {
+        if (radiusKm != null && radiusCenter != null && route == null) {
             val area = boundsOf(GeoCircle(radiusCenter.point, radiusKm * 1000))
             mapState.animateCameraToBounds(BoundingBox(area.minLon, area.minLat, area.maxLon, area.maxLat))
         }
     }
     LaunchedEffect(selected) {
-        if (selected != null) {
+        if (selected != null && route == null) {
             mapState.animateCamera(
                 CameraUpdate(
                     center = Position(selected.lon, selected.lat),
@@ -179,6 +208,16 @@ internal fun PlacesMap(
         }
     }
 
+    LaunchedEffect(route) {
+        val points = route?.points?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
+        mapState.animateCameraToBounds(
+            BoundingBox(points.minOf { it.lon }, points.minOf { it.lat }, points.maxOf { it.lon }, points.maxOf { it.lat }),
+            // Снизу карту закрывает карточка маршрута; на низком экране ей отдаём не больше половины
+            CameraFit(
+                fitPadding = DpPadding(left = 40.dp, top = 40.dp, right = 40.dp, bottom = minOf(340.dp, mapHeight / 2)),
+            ),
+        )
+    }
     LaunchedEffect(focusTarget) {
         if (focusTarget != null) {
             try {
@@ -195,7 +234,10 @@ internal fun PlacesMap(
         }
     }
 
-    MaplibreMap(modifier = modifier, state = mapState)
+    MaplibreMap(
+        modifier = modifier.onSizeChanged { mapHeight = with(density) { it.height.toDp() } },
+        state = mapState,
+    )
 }
 
 private const val ID = "id"

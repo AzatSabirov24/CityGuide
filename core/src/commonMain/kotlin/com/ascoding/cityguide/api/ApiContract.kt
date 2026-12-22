@@ -20,4 +20,13 @@ object ApiContract {
     // ponytail: карта грузит категорию города целиком (в Бангкоке 4272 заведения);
     // станет больше — загружать по видимой области через bbox
     const val MAX_PLACES_LIMIT = 5000
+
+    /** GET /route?from=lon,lat&to=lon,lat&mode=foot — маршрут; 404, если его нет. */
+    const val ROUTE_PATH = "/route"
+    const val PARAM_FROM = "from"
+    const val PARAM_TO = "to"
+    const val PARAM_MODE = "mode"
+
+    /** По прямой. Маршруты нужны внутри города, а не между странами. */
+    const val MAX_ROUTE_METERS = 100_000
 }

@@ -1,5 +1,7 @@
 package com.ascoding.cityguide.feature.places
 
+import com.ascoding.cityguide.model.Place
+import com.ascoding.cityguide.model.Category
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -18,6 +20,22 @@ class PlaceFormatTest {
     fun phoneUrlUsesFirstNumber() {
         assertEquals("tel:+77272741156", phoneUrl("+7 (727) 274-11-56"))
         assertEquals("tel:+6626259000", phoneUrl("(+66) 2625 9000, (+66) 2760 9000"))
+    }
+
+    @Test
+    fun routeSummary() {
+        assertEquals(listOf("1 мин", "1 мин", "2 мин", "1 ч", "1 ч 8 мин"), listOf(0, 60, 61, 3600, 4080).map(::formatDuration))
+        assertEquals(listOf("0 м", "120 м", "990 м", "1,0 км", "5,1 км"), listOf(0, 123, 994, 996, 5117).map(::formatDistance))
+    }
+
+    @Test
+    fun transitServiceDependsOnCity() {
+        val almaty = Place("node/1", "Кафе", Category.CAFE, 43.25, 76.96)
+        assertEquals("https://2gis.kz/almaty/directions/tab/bus/points/%7C76.96,43.25", transitRouteUrl(almaty))
+        assertEquals(
+            "https://www.google.com/maps/dir/?api=1&destination=13.75,100.5&travelmode=transit",
+            transitRouteUrl(almaty.copy(lat = 13.75, lon = 100.5)),
+        )
     }
 
     @Test

@@ -27,10 +27,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.ascoding.cityguide.model.Place
 
-/** Подробности о месте. Все данные уже есть в [place], отдельный запрос не нужен. */
+/**
+ * Подробности о месте. Все данные уже есть в [place], отдельный запрос не нужен.
+ * [onBuildRoute] показывает маршрут на нашей карте; где её нет, открываем Google Карты.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlaceDetailsScreen(place: Place, onBack: () -> Unit) {
+fun PlaceDetailsScreen(place: Place, onBuildRoute: () -> Unit, onBack: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     Scaffold(
         topBar = {
@@ -47,7 +50,7 @@ fun PlaceDetailsScreen(place: Place, onBack: () -> Unit) {
             SelectionContainer { Text(place.name, style = MaterialTheme.typography.headlineMedium) }
             Spacer(Modifier.height(16.dp))
             Button(
-                onClick = { uriHandler.open(routeUrl(place)) },
+                onClick = { if (isMapSupported) onBuildRoute() else uriHandler.open(googleRouteUrl(place)) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Построить маршрут") }
             Spacer(Modifier.height(8.dp))
@@ -91,15 +94,23 @@ private fun DetailRow(label: String, value: String, onClick: (() -> Unit)? = nul
 }
 
 /** Универсальная ссылка: на телефоне откроется приложение карт, иначе — сайт. */
-internal fun routeUrl(place: Place): String =
+internal fun googleRouteUrl(place: Place): String =
     "https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lon}"
+
+/**
+ * Google не знает транспорт Алматы, а 2ГИС — Бангкока и Ханоя.
+ * ponytail: страну определяем по широте, при новых городах хранить сервис в City.
+ */
+internal fun transitRouteUrl(place: Place): String =
+    if (place.lat > 40) "https://2gis.kz/almaty/directions/tab/bus/points/%7C${place.lon},${place.lat}"
+    else googleRouteUrl(place) + "&travelmode=transit"
 
 /** Номеров может быть несколько через запятую — звоним по первому. */
 internal fun phoneUrl(phone: String): String =
     "tel:" + phone.substringBefore(',').filter { it.isDigit() || it == '+' }
 
 /** openUri бросает исключение, если открыть ссылку нечем, например звонок на планшете. */
-private fun UriHandler.open(uri: String) {
+internal fun UriHandler.open(uri: String) {
     try {
         openUri(uri)
     } catch (_: Exception) {
