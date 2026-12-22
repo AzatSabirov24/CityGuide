@@ -4,6 +4,7 @@ import com.ascoding.cityguide.api.ApiContract
 import com.ascoding.cityguide.db.GeographyBboxPrefilter
 import com.ascoding.cityguide.db.GeographyDistance
 import com.ascoding.cityguide.db.GeographyWithin
+import com.ascoding.cityguide.db.UnaccentContains
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.GeoCircle
@@ -14,7 +15,9 @@ import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.between
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.batchUpsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -26,6 +29,8 @@ import java.time.OffsetDateTime
 data class PlacesQuery(
     val cityId: String,
     val category: Category? = null,
+    /** Название, вид места или кухня. */
+    val text: String? = null,
     val bbox: BoundingBox? = null,
     /** Места в радиусе от точки; результат сортируется от ближних к дальним. */
     val near: GeoCircle? = null,
@@ -53,6 +58,7 @@ class PostgresPlacesRepository(
                 .where {
                     var condition: Op<Boolean> = PlacesTable.cityId eq query.cityId
                     query.category?.let { condition = condition and (PlacesTable.category eq it.apiName) }
+                    query.text?.let { condition = condition and matches(it) }
                     query.bbox?.let { bbox ->
                         condition = condition and
                             GeographyBboxPrefilter(PlacesTable, PlacesTable.LOCATION_COLUMN, bbox) and
@@ -101,6 +107,13 @@ class PostgresPlacesRepository(
                 (PlacesTable.cityId eq cityId) and (PlacesTable.updatedAt less syncStartedAt)
             }
         }
+
+    private fun matches(text: String): Op<Boolean> {
+        val byName: Op<Boolean> = UnaccentContains(listOf(PlacesTable.name), text)
+        val byCuisine = cuisinesFor(text).map { UnaccentContains(listOf(PlacesTable.cuisine), it) }
+        val byCategory = PlacesTable.category inList categoriesFor(text).map { it.apiName }
+        return byCuisine.fold(byName or byCategory) { condition, cuisine -> condition or cuisine }
+    }
 
     private fun ResultRow.toPlace(): Place? {
         // Неизвестная категория в базе (например, после удаления из enum) не должна ронять весь ответ

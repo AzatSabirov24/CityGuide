@@ -15,6 +15,7 @@ class FakePlacesRepository(
     override suspend fun getPlaces(query: PlacesQuery): List<Place> =
         placesByCity[query.cityId].orEmpty()
             .filter { query.category == null || it.category == query.category }
+            .filter { it.name.contains(query.text.orEmpty(), ignoreCase = true) }
             .filter { place ->
                 val bbox = query.bbox ?: return@filter true
                 place.lon in bbox.minLon..bbox.maxLon && place.lat in bbox.minLat..bbox.maxLat

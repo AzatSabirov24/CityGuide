@@ -6,8 +6,8 @@ import com.ascoding.cityguide.model.City
 
 @Preview
 @Composable
-private fun CityPickerScreenPreview() {
-    CityPickerScreen(
+private fun CityPickerPreview() {
+    CityPicker(
         state = CityPickerUiState(
             content = CitiesContent.Success(
                 listOf(
@@ -16,6 +16,7 @@ private fun CityPickerScreenPreview() {
                 ),
             ),
         ),
+        currentCityId = "almaty",
         onQueryChange = {},
         onCitySelected = {},
         onRetry = {},

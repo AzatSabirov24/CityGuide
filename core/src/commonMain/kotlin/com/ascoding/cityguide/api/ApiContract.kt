@@ -8,10 +8,12 @@ object ApiContract {
     const val CITIES_PATH = "/cities"
     const val PARAM_QUERY = "query"
 
-    /** GET /places?cityId=almaty&category=cafe&bbox=minLon,minLat,maxLon,maxLat&near=lon,lat,radiusMeters&limit=200 */
+    /** GET /places?cityId=almaty&category=cafe&query=больница&bbox=minLon,minLat,maxLon,maxLat&near=lon,lat,radiusMeters&limit=200 */
     const val PLACES_PATH = "/places"
     const val PARAM_CITY_ID = "cityId"
     const val PARAM_CATEGORY = "category"
+    /** [PARAM_QUERY] ищет по названию, виду места («больница») и кухне («пицца»). */
+    const val MAX_QUERY_LENGTH = 100
     const val PARAM_BBOX = "bbox"
     const val PARAM_NEAR = "near"
     const val PARAM_LIMIT = "limit"

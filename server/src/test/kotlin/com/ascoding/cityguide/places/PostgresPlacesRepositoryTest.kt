@@ -46,6 +46,23 @@ class PostgresPlacesRepositoryTest {
     }
 
     @Test
+    fun `search finds places by name, kind and cuisine`() = runBlocking {
+        places.replaceCityPlaces(
+            ALMATY,
+            FakePlacesRepository.samplePlaces +
+                cafe("node/10", "Ёлка") +
+                cafe("node/11", "Папа").copy(cuisine = "italian;pizza"),
+        )
+        suspend fun search(text: String) = places.getPlaces(PlacesQuery(ALMATY, text = text)).map { it.name }
+
+        assertEquals(listOf("Больница"), search("больницы"))
+        assertEquals(listOf("Университет"), search("Вузы"))
+        assertEquals(listOf("Ёлка"), search("елк"))
+        assertEquals(listOf("Папа"), search("Пицца"))
+        assertEquals(emptyList(), search("100%"))
+    }
+
+    @Test
     fun `details are saved and updated`() = runBlocking {
         val place = cafe("node/1", "Кафе").copy(
             openingHours = "24/7", phone = "+7 700", website = "https://a.kz", instagram = "a", cuisine = "pizza",

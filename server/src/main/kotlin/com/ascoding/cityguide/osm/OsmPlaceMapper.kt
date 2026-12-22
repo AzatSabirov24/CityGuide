@@ -4,34 +4,69 @@ import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.Place
 
 /**
- * Соответствие значений тега `amenity` в OSM нашим категориям.
- * Это единственное место, где описано, что считается «едой», «кафе» и т. д.
+ * Соответствие тегов OSM нашим категориям.
+ * Это единственное место, где описано, что считается «баром», «кафе» и т. д.
  */
 object OsmPlaceMapper {
 
-    private val amenityToCategory: Map<String, Category> = mapOf(
-        "restaurant" to Category.FOOD,
-        "fast_food" to Category.FOOD,
-        "food_court" to Category.FOOD,
-        "cafe" to Category.CAFE,
-        "hospital" to Category.HOSPITAL,
-        "clinic" to Category.HOSPITAL,
-        "pharmacy" to Category.PHARMACY,
-        "university" to Category.UNIVERSITY,
-        "college" to Category.UNIVERSITY,
+    /**
+     * Ключ тега → его значения → категория. Если подходит несколько ключей, побеждает верхний:
+     * кафе в историческом здании — это кафе, а парк-достопримечательность — достопримечательность.
+     */
+    val categories: Map<String, Map<String, Category>> = mapOf(
+        "amenity" to mapOf(
+            "restaurant" to Category.FOOD,
+            "food_court" to Category.FOOD,
+            "cafe" to Category.CAFE,
+            "fast_food" to Category.FAST_FOOD,
+            "bar" to Category.BAR,
+            "pub" to Category.BAR,
+            "spa" to Category.MASSAGE,
+            "bank" to Category.BANK,
+            "hospital" to Category.HOSPITAL,
+            "clinic" to Category.HOSPITAL,
+            "pharmacy" to Category.PHARMACY,
+            "university" to Category.UNIVERSITY,
+            "college" to Category.UNIVERSITY,
+        ),
+        "tourism" to mapOf(
+            "attraction" to Category.SIGHT,
+            "museum" to Category.SIGHT,
+            "gallery" to Category.SIGHT,
+            "viewpoint" to Category.SIGHT,
+            "zoo" to Category.SIGHT,
+            "aquarium" to Category.SIGHT,
+            "theme_park" to Category.SIGHT,
+            "hotel" to Category.HOTEL,
+            "hostel" to Category.HOTEL,
+            "guest_house" to Category.HOTEL,
+        ),
+        "historic" to mapOf(
+            "monument" to Category.SIGHT,
+            "castle" to Category.SIGHT,
+        ),
+        "shop" to mapOf(
+            "massage" to Category.MASSAGE,
+            "supermarket" to Category.SHOP,
+            "mall" to Category.SHOP,
+            "department_store" to Category.SHOP,
+        ),
+        "leisure" to mapOf(
+            "spa" to Category.MASSAGE,
+            "park" to Category.PARK,
+            "fitness_centre" to Category.GYM,
+        ),
     )
 
-    val supportedAmenities: Set<String> get() = amenityToCategory.keys
-
     /**
-     * Возвращает null для объектов без названия, координат или с неподходящим amenity.
+     * Возвращает null для объектов без названия, координат или с неподходящими тегами.
      *
      * @param nameLanguages языки названия по приоритету: для ["en", "ru"] берётся
      * name:en, затем name:ru, затем основное name (обычно на местном языке).
      */
     fun toPlace(element: OsmElement, nameLanguages: List<String> = listOf("ru")): Place? {
         val tags = element.tags
-        val category = tags["amenity"]?.let(amenityToCategory::get) ?: return null
+        val category = categories.firstNotNullOfOrNull { (key, values) -> values[tags[key]] } ?: return null
         val name = (nameLanguages.map { "name:$it" } + "name")
             .firstNotNullOfOrNull { key -> tags[key]?.trim()?.takeIf(String::isNotEmpty) }
             ?: return null

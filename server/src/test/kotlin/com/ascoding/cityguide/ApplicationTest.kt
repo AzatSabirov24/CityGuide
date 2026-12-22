@@ -47,6 +47,17 @@ class ApplicationTest {
     }
 
     @Test
+    fun `places are searched by text, too long query returns 400`() = apiTest { client ->
+        suspend fun search(text: String) = client.get(ApiContract.PLACES_PATH) {
+            parameter(ApiContract.PARAM_CITY_ID, "almaty")
+            parameter(ApiContract.PARAM_QUERY, text)
+        }
+
+        assertEquals(listOf("node/2"), search(" чай ").body<List<Place>>().map { it.id })
+        assertEquals(HttpStatusCode.BadRequest, search("а".repeat(101)).status)
+    }
+
+    @Test
     fun `places are filtered by bbox`() = apiTest { client ->
         val places = client.get(ApiContract.PLACES_PATH) {
             parameter(ApiContract.PARAM_CITY_ID, "almaty")

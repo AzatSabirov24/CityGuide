@@ -82,11 +82,8 @@ private val PAUSE_BETWEEN_CITIES = 10.seconds
  * `out center` возвращает для way и relation центральную точку.
  */
 private fun buildQuery(areaId: Long): String {
-    val amenities = OsmPlaceMapper.supportedAmenities.joinToString("|")
-    return """
-        [out:json][timeout:180];
-        area(id:$areaId)->.city;
-        nwr["amenity"~"^($amenities)$"]["name"](area.city);
-        out center tags;
-    """.trimIndent()
+    val selectors = OsmPlaceMapper.categories.entries.joinToString("\n") { (key, values) ->
+        """  nwr["$key"~"^(${values.keys.joinToString("|")})$"]["name"](area.city);"""
+    }
+    return "[out:json][timeout:180];\narea(id:$areaId)->.city;\n(\n$selectors\n);\nout center tags;"
 }
