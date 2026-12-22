@@ -46,6 +46,17 @@ class PostgresPlacesRepositoryTest {
     }
 
     @Test
+    fun `details are saved and updated`() = runBlocking {
+        val place = cafe("node/1", "Кафе").copy(
+            openingHours = "24/7", phone = "+7 700", website = "https://a.kz", instagram = "a", cuisine = "pizza",
+        )
+        places.replaceCityPlaces(ALMATY, listOf(cafe("node/1", "Кафе")))
+        places.replaceCityPlaces(ALMATY, listOf(place))
+
+        assertEquals(listOf(place), places.getPlaces(PlacesQuery(ALMATY)))
+    }
+
+    @Test
     fun `limit is applied`() = runBlocking {
         places.replaceCityPlaces(ALMATY, FakePlacesRepository.samplePlaces)
 

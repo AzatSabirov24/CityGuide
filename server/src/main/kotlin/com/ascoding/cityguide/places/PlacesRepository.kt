@@ -88,6 +88,11 @@ class PostgresPlacesRepository(
                 this[PlacesTable.lat] = place.lat
                 this[PlacesTable.lon] = place.lon
                 this[PlacesTable.address] = place.address
+                this[PlacesTable.openingHours] = place.openingHours
+                this[PlacesTable.phone] = place.phone
+                this[PlacesTable.website] = place.website
+                this[PlacesTable.instagram] = place.instagram
+                this[PlacesTable.cuisine] = place.cuisine
                 this[PlacesTable.updatedAt] = syncStartedAt
             }
 
@@ -107,6 +112,11 @@ class PostgresPlacesRepository(
             lat = this[PlacesTable.lat],
             lon = this[PlacesTable.lon],
             address = this[PlacesTable.address],
+            openingHours = this[PlacesTable.openingHours],
+            phone = this[PlacesTable.phone],
+            website = this[PlacesTable.website],
+            instagram = this[PlacesTable.instagram],
+            cuisine = this[PlacesTable.cuisine],
         )
     }
 }

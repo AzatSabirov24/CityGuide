@@ -12,7 +12,9 @@ import androidx.savedstate.serialization.SavedStateConfiguration
 import com.ascoding.cityguide.feature.cities.navigation.CityPickerKey
 import com.ascoding.cityguide.feature.cities.navigation.cityPickerEntry
 import com.ascoding.cityguide.feature.cities.navigation.citiesNavKeys
+import com.ascoding.cityguide.feature.places.navigation.PlaceDetailsKey
 import com.ascoding.cityguide.feature.places.navigation.PlacesKey
+import com.ascoding.cityguide.feature.places.navigation.placeDetailsEntry
 import com.ascoding.cityguide.feature.places.navigation.placesEntry
 import com.ascoding.cityguide.feature.places.navigation.placesNavKeys
 import kotlinx.serialization.modules.SerializersModule
@@ -54,7 +56,9 @@ fun App() {
                 placesEntry(
                     repository = AppContainer.placesRepository,
                     onChangeCity = { backStack.removeLastOrNull() },
+                    onOpenDetails = { place -> backStack.add(PlaceDetailsKey(place)) },
                 )
+                placeDetailsEntry(onBack = { backStack.removeLastOrNull() })
             },
         )
     }

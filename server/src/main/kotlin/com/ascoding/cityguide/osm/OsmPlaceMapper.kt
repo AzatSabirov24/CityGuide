@@ -45,8 +45,34 @@ object OsmPlaceMapper {
             lat = lat,
             lon = lon,
             address = formatAddress(tags),
+            openingHours = tags.first("opening_hours"),
+            phone = tags.first("contact:phone", "phone")?.firstValue(),
+            website = tags.first("contact:website", "website")?.firstValue()?.let(::normalizeWebsite),
+            instagram = tags.first("contact:instagram")?.firstValue()?.let(::normalizeInstagram),
+            cuisine = tags.first("cuisine"),
         )
     }
+
+    private fun Map<String, String>.first(vararg keys: String): String? =
+        keys.firstNotNullOfOrNull { key -> this[key]?.trim()?.takeIf(String::isNotEmpty) }
+
+    /** В OSM несколько значений пишут через ";". */
+    private fun String.firstValue(): String = substringBefore(';').trim()
+
+    /**
+     * OSM редактирует кто угодно, а клиент откроет эту ссылку,
+     * поэтому пропускаем только http(s) с похожим на настоящий доменом.
+     */
+    private fun normalizeWebsite(value: String): String? =
+        (if ("://" in value) value else "https://$value").takeIf(websiteRegex::matches)
+
+    /** Указывают и ссылкой, и именем, и с @ — оставляем только имя аккаунта. */
+    private fun normalizeInstagram(value: String): String? =
+        instagramRegex.matchEntire(value)?.groupValues?.get(1)
+
+    private val websiteRegex = Regex("""https?://[^\s/?#@:]+\.[^\s/?#@:]{2,}(:\d+)?([/?#]\S*)?""", RegexOption.IGNORE_CASE)
+    private val instagramRegex =
+        Regex("""(?:(?:https?://)?(?:www\.)?instagram\.com/|@)?([A-Za-z0-9._]+)(?:[/?]\S*)?""")
 
     private fun formatAddress(tags: Map<String, String>): String? {
         val street = tags["addr:street"] ?: return null

@@ -10,6 +10,7 @@ import com.ascoding.cityguide.places.PlacesRepository
 import com.ascoding.cityguide.places.PostgresPlacesRepository
 import com.ascoding.cityguide.places.placesRoutes
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.json.Json
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
@@ -39,7 +40,8 @@ fun Application.module(
     citiesRepository: CitiesRepository,
 ) {
     install(ContentNegotiation) {
-        json()
+        // Подробности есть не у всех мест: пустые поля не отправляем
+        json(Json { explicitNulls = false })
     }
     // Веб-клиент открывается с другого порта (dev-сервер webpack),
     // поэтому браузеру нужен CORS. Для разработки разрешаем любой origin.

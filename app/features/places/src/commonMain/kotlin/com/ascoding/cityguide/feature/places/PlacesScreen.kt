@@ -60,6 +60,7 @@ import com.ascoding.cityguide.model.Place
 internal fun PlacesRoute(
     city: City,
     onChangeCity: () -> Unit,
+    onOpenDetails: (Place) -> Unit,
     viewModel: PlacesViewModel,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -74,6 +75,7 @@ internal fun PlacesRoute(
         },
         onRetry = viewModel::onRetry,
         onChangeCity = onChangeCity,
+        onOpenDetails = onOpenDetails,
     )
 }
 
@@ -87,6 +89,7 @@ fun PlacesScreen(
     onRadiusSelected: (Int?) -> Unit,
     onRetry: () -> Unit,
     onChangeCity: () -> Unit,
+    onOpenDetails: (Place) -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -107,10 +110,10 @@ fun PlacesScreen(
             )
             state.radiusKm?.let { RadiusLabel(it, state.radiusCenter?.origin) }
             if (isMapSupported) {
-                MapWithList(city, state, onRetry)
+                MapWithList(city, state, onRetry, onOpenDetails)
             } else {
                 PlacesContentOverlay(state, onRetry)
-                (state.content as? PlacesContent.Success)?.let { PlacesList(it.places, onPlaceClick = null) }
+                (state.content as? PlacesContent.Success)?.let { PlacesList(it.places, onOpenDetails) }
             }
         }
     }
@@ -118,7 +121,12 @@ fun PlacesScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MapWithList(city: City, state: PlacesUiState, onRetry: () -> Unit) {
+private fun MapWithList(
+    city: City,
+    state: PlacesUiState,
+    onRetry: () -> Unit,
+    onOpenDetails: (Place) -> Unit,
+) {
     val places = (state.content as? PlacesContent.Success)?.places.orEmpty()
     var listOpen by rememberSaveable { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -141,7 +149,7 @@ private fun MapWithList(city: City, state: PlacesUiState, onRetry: () -> Unit) {
             // Снизу — отступ под подпись OpenStreetMap: по лицензии она должна быть видна
             modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 80.dp),
         ) {
-            selected?.let { PlaceCard(it, onClose = { selectedId = null }) }
+            selected?.let { PlaceCard(it, onOpenDetails = { onOpenDetails(it) }, onClose = { selectedId = null }) }
             if (places.isNotEmpty()) {
                 Button(onClick = { listOpen = true }) { Text("Списком: ${places.size}") }
             }
@@ -181,18 +189,19 @@ private fun PlacesContentOverlay(state: PlacesUiState, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun PlaceCard(place: Place, onClose: () -> Unit) {
+private fun PlaceCard(place: Place, onOpenDetails: () -> Unit, onClose: () -> Unit) {
     ElevatedCard(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(16.dp)) {
-                Text(place.name, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = place.address ?: place.category.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 8.dp, bottom = 4.dp)) {
+            Text(place.name, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = place.address ?: place.category.title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.align(Alignment.End)) {
+                TextButton(onClick = onClose) { Text("Закрыть") }
+                TextButton(onClick = onOpenDetails) { Text("Подробнее") }
             }
-            TextButton(onClick = onClose) { Text("Закрыть") }
         }
     }
 }
@@ -259,11 +268,11 @@ private fun CategoryChips(
 }
 
 @Composable
-private fun PlacesList(places: List<Place>, onPlaceClick: ((Place) -> Unit)?) {
+private fun PlacesList(places: List<Place>, onPlaceClick: (Place) -> Unit) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         items(places, key = { it.id }) { place ->
             ListItem(
-                modifier = if (onPlaceClick != null) Modifier.clickable { onPlaceClick(place) } else Modifier,
+                modifier = Modifier.clickable { onPlaceClick(place) },
                 supportingContent = place.address?.let { address -> { Text(address) } },
             ) {
                 Text(place.name)
@@ -296,7 +305,7 @@ private fun CenteredBox(content: @Composable () -> Unit) {
     }
 }
 
-private val Category.title: String
+internal val Category.title: String
     get() = when (this) {
         Category.FOOD -> "Еда"
         Category.CAFE -> "Кафе"
