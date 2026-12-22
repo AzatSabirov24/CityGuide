@@ -2,6 +2,7 @@ package com.ascoding.cityguide.feature.places
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ascoding.cityguide.api.ApiContract
 import com.ascoding.cityguide.feature.places.data.PlacesRepository
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
@@ -19,8 +20,11 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
 data class PlacesUiState(
-    val categories: List<Category> = Category.entries,
-    val selectedCategory: Category = Category.FOOD,
+    val selectedCategory: Category = Category.CAFE,
+    /** Что ищем вместо [selectedCategory]; null — поиск не открыт. */
+    val searchText: String? = null,
+    /** Нашли места по запросу — показать их все на карте; сбрасывается в [PlacesViewModel.onResultsShown]. */
+    val showResults: Boolean = false,
     /** null — весь город. */
     val radiusKm: Int? = null,
     /** null, пока местоположение определяется или радиус не выбран. */
@@ -55,19 +59,38 @@ class PlacesViewModel(
     private var focusWhenFound = false
 
     init {
-        load(_state.value.selectedCategory)
+        load()
     }
 
     fun onCategorySelected(category: Category) {
-        if (category == _state.value.selectedCategory) return
-        load(category)
+        val current = _state.value
+        if (category == current.selectedCategory && current.searchText == null) return
+        _state.update { it.copy(selectedCategory = category, searchText = null) }
+        load()
+    }
+
+    fun onSearch(text: String) {
+        val query = text.trim().take(ApiContract.MAX_QUERY_LENGTH)
+        if (query.isEmpty()) return
+        _state.update { it.copy(searchText = query) }
+        load()
+    }
+
+    /** Возвращаемся к категории, которая была до поиска. */
+    fun onSearchClear() {
+        _state.update { it.copy(searchText = null) }
+        load()
+    }
+
+    fun onResultsShown() {
+        _state.update { it.copy(showResults = false) }
     }
 
     /** После выбора радиуса экран запрашивает местоположение и передаёт его в [onLocationResult]. */
     fun onRadiusSelected(radiusKm: Int?) {
         locationTimeoutJob?.cancel()
         _state.update { it.copy(radiusKm = radiusKm, radiusCenter = null) }
-        load(_state.value.selectedCategory)
+        load()
         if (radiusKm != null) {
             locationTimeoutJob = viewModelScope.launch {
                 delay(LOCATION_TIMEOUT)
@@ -82,7 +105,7 @@ class PlacesViewModel(
         if (location != null) _state.update { it.copy(userLocation = location) }
         if (_state.value.radiusKm == null) return
         _state.update { it.copy(radiusCenter = radiusCenter(location, city)) }
-        load(_state.value.selectedCategory)
+        load()
     }
 
     /** После нажатия экран запрашивает местоположение и передаёт его в [onUserLocation]. */
@@ -124,15 +147,17 @@ class PlacesViewModel(
     }
 
     fun onRetry() {
-        load(_state.value.selectedCategory)
+        load()
     }
 
-    private fun load(category: Category) {
+    private fun load() {
         // Быстрое переключение чипов: отменяем прошлый запрос,
         // чтобы старый ответ не перезаписал список новой категории.
         loadJob?.cancel()
-        _state.update { it.copy(selectedCategory = category, content = PlacesContent.Loading) }
+        _state.update { it.copy(content = PlacesContent.Loading, showResults = false) }
 
+        val category = _state.value.selectedCategory
+        val text = _state.value.searchText
         val radiusKm = _state.value.radiusKm
         // Ждём местоположение: загрузку продолжит onLocationResult
         val near = radiusKm?.let {
@@ -142,18 +167,23 @@ class PlacesViewModel(
 
         loadJob = viewModelScope.launch {
             val content = try {
-                PlacesContent.Success(repository.getPlaces(city.id, category, near))
+                PlacesContent.Success(repository.getPlaces(city.id, category.takeIf { text == null }, text, near))
             } catch (e: CancellationException) {
                 // Отмену нельзя «проглатывать», иначе корутина не завершится корректно.
                 throw e
             } catch (e: Exception) {
                 PlacesContent.Error(e.message ?: "Не удалось загрузить места")
             }
-            _state.update { it.copy(content = content) }
+            // Больниц в городе сотни, и часть всегда на экране: карту двигаем, только если нашлось немного.
+            // С радиусом она и так показывает весь круг
+            val showResults = text != null && radiusKm == null &&
+                content is PlacesContent.Success && content.places.size in 1..MAX_RESULTS_TO_SHOW
+            _state.update { it.copy(content = content, showResults = showResults) }
         }
     }
 
     private companion object {
         val LOCATION_TIMEOUT = 15.seconds
+        const val MAX_RESULTS_TO_SHOW = 20
     }
 }

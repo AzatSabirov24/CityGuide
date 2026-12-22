@@ -1,5 +1,6 @@
 package com.ascoding.cityguide.feature.places
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,7 +75,12 @@ internal fun PlacesMap(
     userLocation: GeoPoint?,
     focusTarget: GeoPoint?,
     onFocused: (GeoPoint) -> Unit,
+    /** Один раз показать все [places]: это найденное по запросу. */
+    showResults: Boolean,
+    onResultsShown: () -> Unit,
     route: Route?,
+    /** Края карты под нашими чипсами и системными панелями. */
+    covered: PaddingValues,
     onPlaceClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -208,13 +214,31 @@ internal fun PlacesMap(
         }
     }
 
+    LaunchedEffect(showResults) {
+        if (showResults && places.isNotEmpty()) {
+            try {
+                mapState.animateCameraToBounds(
+                    BoundingBox(
+                        // Запас: у единственного места область иначе была бы точкой
+                        places.minOf { it.lon } - RESULTS_MARGIN,
+                        places.minOf { it.lat } - RESULTS_MARGIN,
+                        places.maxOf { it.lon } + RESULTS_MARGIN,
+                        places.maxOf { it.lat } + RESULTS_MARGIN,
+                    ),
+                )
+            } finally {
+                onResultsShown()
+            }
+        }
+    }
     LaunchedEffect(route) {
+        val visibleHeight = mapHeight - covered.calculateTopPadding() - covered.calculateBottomPadding()
         val points = route?.points?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
         mapState.animateCameraToBounds(
             BoundingBox(points.minOf { it.lon }, points.minOf { it.lat }, points.maxOf { it.lon }, points.maxOf { it.lat }),
             // Снизу карту закрывает карточка маршрута; на низком экране ей отдаём не больше половины
             CameraFit(
-                fitPadding = DpPadding(left = 40.dp, top = 40.dp, right = 40.dp, bottom = minOf(340.dp, mapHeight / 2)),
+                fitPadding = DpPadding(left = 40.dp, top = 40.dp, right = 40.dp, bottom = minOf(340.dp, visibleHeight / 2)),
             ),
         )
     }
@@ -237,9 +261,12 @@ internal fun PlacesMap(
     MaplibreMap(
         modifier = modifier.onSizeChanged { mapHeight = with(density) { it.height.toDp() } },
         state = mapState,
+        viewportInsets = covered,
     )
 }
 
+/** Около 300 м, в градусах. */
+private const val RESULTS_MARGIN = 0.003
 private const val ID = "id"
 private const val NAME = "name"
 private val UserColor = Color(0xFF1A73E8)

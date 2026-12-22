@@ -11,7 +11,7 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 
 /**
- * GET /places?cityId=almaty&category=cafe&bbox=minLon,minLat,maxLon,maxLat&near=lon,lat,radiusMeters&limit=200
+ * GET /places?cityId=almaty&category=cafe&query=больница&bbox=minLon,minLat,maxLon,maxLat&near=lon,lat,radiusMeters&limit=200
  * cityId обязателен, остальные параметры — нет.
  */
 fun Route.placesRoutes(places: PlacesRepository, cities: CitiesRepository) {
@@ -27,6 +27,11 @@ fun Route.placesRoutes(places: PlacesRepository, cities: CitiesRepository) {
         val category = rawCategory?.let(Category::fromApiName)
         if (rawCategory != null && category == null) {
             return@get call.respond(HttpStatusCode.BadRequest, "Unknown category: $rawCategory")
+        }
+
+        val text = params[ApiContract.PARAM_QUERY]?.trim()?.takeIf(String::isNotEmpty)
+        if (text != null && text.length > ApiContract.MAX_QUERY_LENGTH) {
+            return@get call.respond(HttpStatusCode.BadRequest, "query is longer than ${ApiContract.MAX_QUERY_LENGTH}")
         }
 
         val rawBbox = params[ApiContract.PARAM_BBOX]
@@ -54,6 +59,7 @@ fun Route.placesRoutes(places: PlacesRepository, cities: CitiesRepository) {
         val query = PlacesQuery(
             cityId = cityId,
             category = category,
+            text = text,
             bbox = bbox,
             near = near,
             limit = limit ?: ApiContract.DEFAULT_PLACES_LIMIT,

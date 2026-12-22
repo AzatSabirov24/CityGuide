@@ -37,7 +37,8 @@ class MyLocationTest {
     private fun viewModel() = PlacesViewModel(
         City("almaty", "Алматы", "Казахстан", 43.2389, 76.8897),
         object : PlacesRepository {
-            override suspend fun getPlaces(cityId: String, category: Category?, near: GeoCircle?) = emptyList<Place>()
+            override suspend fun getPlaces(cityId: String, category: Category?, text: String?, near: GeoCircle?) =
+                emptyList<Place>()
         },
     )
 

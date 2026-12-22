@@ -11,11 +11,42 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 enum class Category {
+    /** Рестораны и фуд-корты. */
     @SerialName("food")
     FOOD,
 
     @SerialName("cafe")
     CAFE,
+
+    @SerialName("fast_food")
+    FAST_FOOD,
+
+    @SerialName("bar")
+    BAR,
+
+    /** Достопримечательности и музеи. */
+    @SerialName("sight")
+    SIGHT,
+
+    /** Массаж и спа. */
+    @SerialName("massage")
+    MASSAGE,
+
+    @SerialName("hotel")
+    HOTEL,
+
+    /** Супермаркеты и торговые центры. */
+    @SerialName("shop")
+    SHOP,
+
+    @SerialName("bank")
+    BANK,
+
+    @SerialName("park")
+    PARK,
+
+    @SerialName("gym")
+    GYM,
 
     @SerialName("hospital")
     HOSPITAL,

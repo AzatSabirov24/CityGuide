@@ -24,6 +24,7 @@ kotlin {
             implementation(project(":app:features:places"))
             implementation(libs.compose.components.resources)
             implementation(libs.navigation3.ui)
+            implementation(libs.multiplatform.settings)
             implementation(libs.lifecycle.viewmodelNavigation3)
         }
         jsMain.dependencies {

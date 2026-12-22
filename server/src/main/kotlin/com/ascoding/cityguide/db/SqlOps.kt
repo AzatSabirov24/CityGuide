@@ -82,7 +82,7 @@ private fun QueryBuilder.appendPoint(point: GeoPoint) {
  * `unaccent(name) ILIKE unaccent('%ha noi%') OR ...`
  */
 class UnaccentContains(
-    private val columns: List<Column<String>>,
+    private val columns: List<Column<out String?>>,
     query: String,
 ) : Op<Boolean>() {
     // % и _ в запросе пользователя — обычные символы, а не шаблоны LIKE
