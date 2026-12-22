@@ -22,6 +22,7 @@ internal class RemotePlacesRepository(
     override suspend fun getPlaces(cityId: String, category: Category?, near: GeoCircle?): List<Place> =
         client.get(ApiContract.PLACES_PATH) {
             parameter(ApiContract.PARAM_CITY_ID, cityId)
+            parameter(ApiContract.PARAM_LIMIT, ApiContract.MAX_PLACES_LIMIT)
             category?.let { parameter(ApiContract.PARAM_CATEGORY, it.apiName) }
             near?.let { parameter(ApiContract.PARAM_NEAR, it.toQueryValue()) }
         }.body()

@@ -1,7 +1,7 @@
 [versions]
 agp = "9.3.1"
 android-compileSdk = "37"
-android-compileSdkMinor = "1"
+android-compileSdkMinor = "2"
 android-minSdk = "24"
 android-targetSdk = "37"
 androidx-activity = "1.13.0"
@@ -20,6 +20,10 @@ kotlinx-serialization = "1.11.0"
 ktor = "3.6.2"
 logback = "1.6.8"
 material3 = "1.13.0"
+# 0.22.0 вышла только для Android и JVM, без iOS и веба
+maplibre-compose = "0.21.0"
+# Версия движка, с которой собрана maplibre-compose: обновлять вместе
+maplibre-native = "0.202611.0"
 navigation3 = "1.2.0"
 lifecycle-navigation3 = "2.11.0"
 
@@ -60,6 +64,8 @@ ktor-serverCore = { module = "io.ktor:ktor-server-core-jvm", version.ref = "ktor
 ktor-serverNetty = { module = "io.ktor:ktor-server-netty-jvm", version.ref = "ktor" }
 ktor-serverTestHost = { module = "io.ktor:ktor-server-test-host-jvm", version.ref = "ktor" }
 kotlin-testJunit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
+maplibre-compose = { module = "org.maplibre.compose:maplibre-compose", version.ref = "maplibre-compose" }
+maplibre-nativeRuntimeOpengl = { module = "org.maplibre.nativeffi:maplibre-native-ffi-runtime-opengl", version.ref = "maplibre-native" }
 # Navigation 3 (мультиплатформенная сборка JetBrains)
 navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
 lifecycle-viewmodelNavigation3 = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycle-navigation3" }
