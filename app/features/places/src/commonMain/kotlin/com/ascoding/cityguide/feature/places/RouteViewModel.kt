@@ -18,11 +18,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
-data class RouteUiState(val place: Place, val mode: TravelMode, val content: RouteContent)
+data class RouteUiState(
+    val place: Place,
+    val mode: TravelMode,
+    val content: RouteContent,
+    /** Нажали «В путь»: карта следует за пользователем, пока её не сдвинут пальцем. */
+    val following: Boolean = false,
+)
 
 sealed interface RouteContent {
     data object Loading : RouteContent
-    data class Success(val route: Route) : RouteContent
+    /** [remaining] — сколько ещё идти; обновляется, пока пользователь движется. */
+    data class Success(val route: Route, val remaining: Route = route) : RouteContent
     data class Error(val message: String) : RouteContent
 }
 
@@ -36,6 +43,10 @@ class RouteViewModel(private val repository: RoutesRepository) : ViewModel() {
     private var start: GeoPoint? = null
     private var waitingForLocation = false
     private var job: Job? = null
+
+    /** Откуда построен показанный маршрут. */
+    private var routeStart: GeoPoint? = null
+    private var offRouteUpdates = 0
 
     /** После вызова экран запрашивает местоположение и передаёт его в [onLocation]. */
     fun onRouteClick(place: Place) {
@@ -57,6 +68,47 @@ class RouteViewModel(private val repository: RoutesRepository) : ViewModel() {
         waitingForLocation = false
         job?.cancel()
         load()
+    }
+
+    /** Пользователь переместился. Построение маршрута это не запускает: его начало уточняет [onLocation]. */
+    fun onMove(location: GeoPoint) {
+        start = location
+        val current = _state.value ?: return
+        val route = (current.content as? RouteContent.Success)?.route ?: return
+        val remaining = route.remainingFrom(location)
+        show(RouteContent.Success(route, remaining ?: route))
+        if (remaining != null) {
+            offRouteUpdates = 0
+            return
+        }
+        // Одиночный скачок GPS — не повод перестраивать. А если дорога начинается далеко от дома,
+        // новый маршрут будет таким же: ждём, пока пользователь куда-нибудь отойдёт
+        offRouteUpdates++
+        val moved = routeStart?.let { it.distanceMetersTo(location) > OFF_ROUTE_METERS } != false
+        if (current.following && moved && offRouteUpdates >= OFF_ROUTE_UPDATES && job?.isActive != true) {
+            reroute(current, location)
+        }
+    }
+
+    fun onFollowingChanged(following: Boolean) = _state.update { it?.copy(following = following) }
+
+    /** Прежний маршрут остаётся на карте, пока не придёт новый. */
+    private fun reroute(current: RouteUiState, from: GeoPoint) {
+        job = viewModelScope.launch {
+            try {
+                repository.findRoute(from, GeoPoint(current.place.lat, current.place.lon), current.mode)?.let {
+                    routeStart = from
+                    offRouteUpdates = 0
+                    show(RouteContent.Success(it))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Нет сети: попробуем ещё раз после паузы
+            }
+            // Пока job активна, новый запрос не уйдёт: сервис маршрутов общий, часто его не дёргаем
+            delay(REROUTE_PAUSE)
+        }
     }
 
     fun onModeSelected(mode: TravelMode) {
@@ -82,12 +134,14 @@ class RouteViewModel(private val repository: RoutesRepository) : ViewModel() {
             return show(RouteContent.Error("Вы слишком далеко от этого места: похоже, вы в другом городе"))
         }
 
+        routeStart = from
+        offRouteUpdates = 0
         show(RouteContent.Loading)
         val previous = job
         job = viewModelScope.launch {
             show(
                 try {
-                    repository.findRoute(from, to, mode)?.let(RouteContent::Success)
+                    repository.findRoute(from, to, mode)?.let { RouteContent.Success(it) }
                         ?: RouteContent.Error("Сюда нет дороги для этого способа")
                 } catch (e: CancellationException) {
                     throw e
@@ -103,5 +157,7 @@ class RouteViewModel(private val repository: RoutesRepository) : ViewModel() {
 
     private companion object {
         val LOCATION_TIMEOUT = 15.seconds
+        val REROUTE_PAUSE = 10.seconds
+        const val OFF_ROUTE_UPDATES = 3
     }
 }
