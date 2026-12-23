@@ -2,6 +2,7 @@ package com.ascoding.cityguide.places
 
 import com.ascoding.cityguide.cities.CitiesRepository
 import com.ascoding.cityguide.cities.CityImportSource
+import com.ascoding.cityguide.cities.FoundCity
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.GeoPoint
@@ -14,7 +15,7 @@ class FakePlacesRepository(
 
     override suspend fun getPlaces(query: PlacesQuery): List<Place> =
         placesByCity[query.cityId].orEmpty()
-            .filter { query.category == null || it.category == query.category }
+            .filter { query.categories?.contains(it.category) ?: true }
             .filter { it.name.contains(query.text.orEmpty(), ignoreCase = true) }
             .filter { place ->
                 val bbox = query.bbox ?: return@filter true
@@ -51,6 +52,10 @@ class FakeCitiesRepository(
         cities.filter { query.isNullOrBlank() || it.name.contains(query, ignoreCase = true) }
 
     override suspend fun exists(cityId: String): Boolean = cities.any { it.id == cityId }
+
+    override suspend fun findImported(cityId: String): City? = cities.find { it.id == cityId }
+
+    override suspend fun add(found: FoundCity, nameLanguages: List<String>) = Unit
 
     override suspend fun getImportSources(): List<CityImportSource> = emptyList()
 

@@ -1,16 +1,21 @@
 package com.ascoding.cityguide.places
 
+import com.ascoding.cityguide.cities.CitiesTable
+import com.ascoding.cityguide.cities.FoundCity
 import com.ascoding.cityguide.cities.PostgresCitiesRepository
 import com.ascoding.cityguide.db.DatabaseConfig
 import com.ascoding.cityguide.db.DatabaseFactory
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
+import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.GeoCircle
 import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.deleteAll
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.AfterClass
 import org.junit.Before
@@ -19,6 +24,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -40,7 +46,7 @@ class PostgresPlacesRepositoryTest {
     fun `places are filtered by category and sorted by name`() = runBlocking {
         places.replaceCityPlaces(ALMATY, FakePlacesRepository.samplePlaces + cafe("node/10", "Абрикос"))
 
-        val cafes = places.getPlaces(PlacesQuery(ALMATY, Category.CAFE))
+        val cafes = places.getPlaces(PlacesQuery(ALMATY, listOf(Category.CAFE)))
 
         assertEquals(listOf("Абрикос", "Кофейня"), cafes.map { it.name })
     }
@@ -143,6 +149,29 @@ class PostgresPlacesRepositoryTest {
         assertEquals(listOf("bangkok"), cities.getCities("BANG").map { it.id })   // Bangkok
         assertEquals(listOf("almaty"), cities.getCities("алм").map { it.id })     // Алматы
         assertTrue(cities.getCities("100%").isEmpty())                            // % не шаблон
+    }
+
+    @Test
+    fun `new city becomes available after import and can share places with a neighbour`() = runBlocking {
+        val area = BoundingBox(76.8, 43.1, 77.2, 43.4)
+        val city = City("N1", "Талгар", "Казахстан", 43.3, 77.2)
+        cities.add(FoundCity(city.copy(available = false), "Talgar", "Талғар", area), listOf("ru", "en"))
+        assertNull(cities.findImported("N1"))
+
+        places.replaceCityPlaces(ALMATY, listOf(cafe("node/1", "Кафе")))
+        places.replaceCityPlaces("N1", listOf(cafe("node/1", "Кафе")))
+        cities.markImported("N1")
+
+        assertEquals(city, cities.findImported("N1"))
+        assertEquals(area, cities.getImportSources().single { it.id == "N1" }.area)
+        assertEquals(1, places.getPlaces(PlacesQuery(ALMATY)).size)
+        assertEquals(1, places.getPlaces(PlacesQuery("N1")).size)
+
+        transaction(database) {
+            PlacesTable.deleteAll()
+            CitiesTable.deleteWhere { CitiesTable.id eq "N1" }
+        }
+        Unit
     }
 
     private fun cafe(id: String, name: String) = Place(id, name, Category.CAFE, 43.24, 76.94)

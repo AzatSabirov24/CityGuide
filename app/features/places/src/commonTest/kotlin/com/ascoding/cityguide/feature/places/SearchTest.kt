@@ -1,6 +1,7 @@
 package com.ascoding.cityguide.feature.places
 
 import com.ascoding.cityguide.feature.places.data.PlacesRepository
+import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.GeoCircle
@@ -33,17 +34,17 @@ class SearchTest {
 
     @Test
     fun searchReplacesCategoryAndClearRestoresIt() = runTest(dispatcher) {
-        val requests = mutableListOf<Pair<Category?, String?>>()
+        val requests = mutableListOf<Pair<List<Category>?, String?>>()
         val vm = PlacesViewModel(
             City("almaty", "Алматы", "Казахстан", 43.2389, 76.8897),
             object : PlacesRepository {
-                override suspend fun getPlaces(cityId: String, category: Category?, text: String?, near: GeoCircle?): List<Place> {
-                    requests += category to text
+                override suspend fun getPlaces(cityId: String, categories: List<Category>?, text: String?, near: GeoCircle?, area: BoundingBox?): List<Place> {
+                    requests += categories to text
                     return listOf(Place("node/1", "Место", Category.HOSPITAL, 43.25, 76.96))
                 }
             },
         )
-        vm.onCategorySelected(Category.BAR)
+        vm.onFilterSelected(PlaceFilter.BAR)
         advanceUntilIdle()
         assertFalse(vm.state.value.showResults)
 
@@ -59,10 +60,10 @@ class SearchTest {
 
         vm.onSearch("вузы")
         advanceUntilIdle()
-        vm.onCategorySelected(Category.BAR) // та же категория, но из поиска
+        vm.onFilterSelected(PlaceFilter.BAR) // та же категория, но из поиска
         advanceUntilIdle()
 
-        val bar = Category.BAR to null
+        val bar = listOf(Category.BAR) to null
         assertEquals(listOf(bar, null to "больница", bar, null to "вузы", bar), requests)
     }
 }

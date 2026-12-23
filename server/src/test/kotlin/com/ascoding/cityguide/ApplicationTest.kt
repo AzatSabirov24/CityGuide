@@ -1,6 +1,9 @@
 package com.ascoding.cityguide
 
 import com.ascoding.cityguide.api.ApiContract
+import com.ascoding.cityguide.cities.CityDownloads
+import com.ascoding.cityguide.cities.CityFinder
+import com.ascoding.cityguide.cities.FoundCity
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
@@ -17,10 +20,13 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.client.request.post
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -29,7 +35,12 @@ import kotlin.test.assertTrue
 class ApplicationTest {
 
     private fun apiTest(block: suspend ApplicationTestBuilder.(HttpClient) -> Unit) = testApplication {
-        application { module(FakePlacesRepository(), FakeCitiesRepository(), FakeRouteService) }
+        application {
+            val downloads = CityDownloads(CoroutineScope(Dispatchers.Default)) { id ->
+                if (id == "N9") error("Overpass упал") else FakeCityFinder.find(id)?.city?.copy(available = true)
+            }
+            module(FakePlacesRepository(), FakeCitiesRepository(), FakeRouteService, FakeCityFinder, downloads)
+        }
         block(createClient { install(ContentNegotiation) { json() } })
     }
 
@@ -44,6 +55,17 @@ class ApplicationTest {
         val places = response.body<List<Place>>()
         assertTrue(places.isNotEmpty())
         assertTrue(places.all { it.category == Category.CAFE })
+    }
+
+    @Test
+    fun `several categories are accepted, one unknown returns 400`() = apiTest { client ->
+        suspend fun places(categories: String) = client.get(ApiContract.PLACES_PATH) {
+            parameter(ApiContract.PARAM_CITY_ID, "almaty")
+            parameter(ApiContract.PARAM_CATEGORY, categories)
+        }
+
+        assertEquals(setOf("node/1", "node/2"), places("cafe,food").body<List<Place>>().map { it.id }.toSet())
+        assertEquals(HttpStatusCode.BadRequest, places("cafe,casino").status)
     }
 
     @Test
@@ -114,6 +136,25 @@ class ApplicationTest {
     }
 
     @Test
+    fun `world search returns known cities as available and merges duplicates`() = apiTest { client ->
+        val found = client.get(ApiContract.CITY_SEARCH_PATH) { parameter(ApiContract.PARAM_QUERY, "а") }.body<List<City>>()
+
+        assertEquals(listOf("almaty" to true, "N1" to false), found.map { it.id to it.available })
+        assertEquals(HttpStatusCode.BadRequest, client.get(ApiContract.CITY_SEARCH_PATH).status)
+    }
+
+    @Test
+    fun `city is downloaded, errors are mapped to status codes`() = apiTest { client ->
+        suspend fun download(id: String) = client.post(ApiContract.cityPath(id))
+
+        assertEquals(true, download("N1").body<City>().available)
+        assertEquals("almaty", download("almaty").body<City>().id)
+        assertEquals(HttpStatusCode.NotFound, download("N8").status)
+        assertEquals(HttpStatusCode.BadGateway, download("N9").status)
+        assertEquals(HttpStatusCode.BadRequest, download("paris").status)
+    }
+
+    @Test
     fun `route is returned and errors are mapped to status codes`() = apiTest { client ->
         suspend fun route(from: String, to: String, mode: String) = client.get(ApiContract.ROUTE_PATH) {
             parameter(ApiContract.PARAM_FROM, from)
@@ -133,6 +174,17 @@ class ApplicationTest {
         assertEquals(HttpStatusCode.NotFound, route("0,0", "0,0", "foot").status)
         assertEquals(HttpStatusCode.BadGateway, route("1,1", "1,1", "foot").status)
     }
+}
+
+private object FakeCityFinder : CityFinder {
+    private fun city(id: String, lat: Double, lon: Double) =
+        FoundCity(City(id, id, "Страна", lat, lon, available = false), id, id, BoundingBox(lon, lat, lon, lat))
+
+    // Алматы, Стамбул и он же ещё одним объектом
+    override suspend fun search(query: String) =
+        listOf(city("R5", 43.24, 76.90), city("N1", 41.006, 28.976), city("R2", 41.01, 28.98))
+
+    override suspend fun find(id: String) = search("").find { it.city.id == id }
 }
 
 private object FakeRouteService : RouteService {

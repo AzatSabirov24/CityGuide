@@ -30,13 +30,15 @@ The server needs PostgreSQL + PostGIS, which runs in Docker:
 
 ```shell
 docker compose up -d            # start the database
-./gradlew :server:importOsm     # import places of all cities from OpenStreetMap (re-run to sync)
+./gradlew :server:importOsm     # import places of all cities (re-run to sync)
 ./gradlew :server:run           # start the API on http://localhost:8080
 ```
 
 Database settings come from environment variables `DB_URL`, `DB_USER`, `DB_PASSWORD`
-(defaults match `docker-compose.yml`). Cities live in the `cities` table (migration `V2`);
+(defaults match `docker-compose.yml`). Cities live in the `cities` table: three come from the
+migrations, users add others in the app (`POST /cities/{osmId}`);
 `IMPORT_CITY=bangkok ./gradlew :server:importOsm` imports a single city.
+Places come from OpenStreetMap and are completed from [Overture Maps](https://overturemaps.org).
 Server tests use Testcontainers, so Docker must be running.
 
 ### Running the apps

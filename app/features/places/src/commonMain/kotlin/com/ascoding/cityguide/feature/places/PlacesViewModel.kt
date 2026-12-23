@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ascoding.cityguide.api.ApiContract
 import com.ascoding.cityguide.feature.places.data.PlacesRepository
+import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.GeoCircle
@@ -19,9 +20,20 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
+/** Чипсы на карте; остальные категории находятся через поиск. */
+enum class PlaceFilter(val title: String, val categories: List<Category>) {
+    EAT("Еда", listOf(Category.CAFE, Category.FOOD, Category.FAST_FOOD)),
+    BAR("Бары", listOf(Category.BAR)),
+    SIGHT("Интересное", listOf(Category.SIGHT)),
+    SHOP("Магазины", listOf(Category.SHOP)),
+    MONEY("Деньги", listOf(Category.BANK)),
+    PHARMACY("Аптеки", listOf(Category.PHARMACY)),
+    MASSAGE("Массаж", listOf(Category.MASSAGE)),
+}
+
 data class PlacesUiState(
-    val selectedCategory: Category = Category.CAFE,
-    /** Что ищем вместо [selectedCategory]; null — поиск не открыт. */
+    val selectedFilter: PlaceFilter = PlaceFilter.EAT,
+    /** Что ищем вместо [selectedFilter]; null — поиск не открыт. */
     val searchText: String? = null,
     /** Нашли места по запросу — показать их все на карте; сбрасывается в [PlacesViewModel.onResultsShown]. */
     val showResults: Boolean = false,
@@ -41,7 +53,8 @@ data class PlacesUiState(
 
 sealed interface PlacesContent {
     data object Loading : PlacesContent
-    data class Success(val places: List<Place>) : PlacesContent
+    /** [truncated] — в видимой области мест больше, чем показано. */
+    data class Success(val places: List<Place>, val truncated: Boolean = false) : PlacesContent
     data class Error(val message: String) : PlacesContent
 }
 
@@ -58,14 +71,23 @@ class PlacesViewModel(
     private var focusTimeoutJob: Job? = null
     private var focusWhenFound = false
 
+    /** Что сейчас видно на карте; null, пока карты нет. */
+    private var visibleArea: BoundingBox? = null
+
+    /** Места не поместились в один ответ, поэтому загружаем их по видимой области. */
+    private var loadByArea = false
+
+    /** Область, где загружены все места. */
+    private var completeArea: BoundingBox? = null
+
     init {
         load()
     }
 
-    fun onCategorySelected(category: Category) {
+    fun onFilterSelected(filter: PlaceFilter) {
         val current = _state.value
-        if (category == current.selectedCategory && current.searchText == null) return
-        _state.update { it.copy(selectedCategory = category, searchText = null) }
+        if (filter == current.selectedFilter && current.searchText == null) return
+        _state.update { it.copy(selectedFilter = filter, searchText = null) }
         load()
     }
 
@@ -150,24 +172,63 @@ class PlacesViewModel(
         load()
     }
 
+    /** Карта остановилась. Если весь город уже загружен, ничего не делаем. */
+    fun onAreaVisible(area: BoundingBox) {
+        visibleArea = area
+        if (!loadByArea || completeArea?.contains(area) == true) return
+        val near = nearCircle()
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            try {
+                val content = getArea(area, near)
+                _state.update { it.copy(content = content) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Оставляем прежние места: следующее движение карты повторит запрос
+            }
+        }
+    }
+
+    private suspend fun getArea(area: BoundingBox, near: GeoCircle?): PlacesContent.Success {
+        val places = getPlaces(near, area)
+        val truncated = places.size >= PlacesRepository.LIMIT
+        completeArea = area.takeIf { !truncated }
+        return PlacesContent.Success(places, truncated)
+    }
+
+    private suspend fun getPlaces(near: GeoCircle?, area: BoundingBox? = null): List<Place> {
+        val text = _state.value.searchText
+        val categories = _state.value.selectedFilter.categories.takeIf { text == null }
+        return repository.getPlaces(city.id, categories, text, near, area)
+    }
+
+    /** null — радиус не выбран или местоположение ещё не известно. */
+    private fun nearCircle(): GeoCircle? {
+        val radiusKm = _state.value.radiusKm ?: return null
+        return _state.value.radiusCenter?.let { GeoCircle(it.point, radiusKm * 1000) }
+    }
+
     private fun load() {
         // Быстрое переключение чипов: отменяем прошлый запрос,
         // чтобы старый ответ не перезаписал список новой категории.
         loadJob?.cancel()
+        loadByArea = false
+        completeArea = null
         _state.update { it.copy(content = PlacesContent.Loading, showResults = false) }
 
-        val category = _state.value.selectedCategory
         val text = _state.value.searchText
         val radiusKm = _state.value.radiusKm
+        val near = nearCircle()
         // Ждём местоположение: загрузку продолжит onLocationResult
-        val near = radiusKm?.let {
-            val center = _state.value.radiusCenter ?: return
-            GeoCircle(center.point, it * 1000)
-        }
+        if (radiusKm != null && near == null) return
 
         loadJob = viewModelScope.launch {
             val content = try {
-                PlacesContent.Success(repository.getPlaces(city.id, category.takeIf { text == null }, text, near))
+                val places = getPlaces(near)
+                loadByArea = places.size >= PlacesRepository.LIMIT
+                val area = visibleArea
+                if (loadByArea && area != null) getArea(area, near) else PlacesContent.Success(places, loadByArea)
             } catch (e: CancellationException) {
                 // Отмену нельзя «проглатывать», иначе корутина не завершится корректно.
                 throw e
@@ -176,7 +237,7 @@ class PlacesViewModel(
             }
             // Больниц в городе сотни, и часть всегда на экране: карту двигаем, только если нашлось немного.
             // С радиусом она и так показывает весь круг
-            val showResults = text != null && radiusKm == null &&
+            val showResults = text != null && radiusKm == null && !loadByArea &&
                 content is PlacesContent.Success && content.places.size in 1..MAX_RESULTS_TO_SHOW
             _state.update { it.copy(content = content, showResults = showResults) }
         }
@@ -187,3 +248,6 @@ class PlacesViewModel(
         const val MAX_RESULTS_TO_SHOW = 20
     }
 }
+
+private fun BoundingBox.contains(other: BoundingBox) =
+    minLon <= other.minLon && minLat <= other.minLat && maxLon >= other.maxLon && maxLat >= other.maxLat

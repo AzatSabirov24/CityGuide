@@ -8,7 +8,9 @@ import com.ascoding.cityguide.db.UnaccentContains
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.GeoCircle
+import com.ascoding.cityguide.model.Photo
 import com.ascoding.cityguide.model.Place
+import org.jetbrains.exposed.v1.core.CustomStringFunction
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
@@ -28,7 +30,8 @@ import java.time.OffsetDateTime
 /** Параметры выборки мест. Всё, кроме города, необязательно. */
 data class PlacesQuery(
     val cityId: String,
-    val category: Category? = null,
+    /** null — любые. */
+    val categories: List<Category>? = null,
     /** Название, вид места или кухня. */
     val text: String? = null,
     val bbox: BoundingBox? = null,
@@ -57,7 +60,7 @@ class PostgresPlacesRepository(
             PlacesTable.selectAll()
                 .where {
                     var condition: Op<Boolean> = PlacesTable.cityId eq query.cityId
-                    query.category?.let { condition = condition and (PlacesTable.category eq it.apiName) }
+                    query.categories?.let { list -> condition = condition and (PlacesTable.category inList list.map { it.apiName }) }
                     query.text?.let { condition = condition and matches(it) }
                     query.bbox?.let { bbox ->
                         condition = condition and
@@ -76,9 +79,12 @@ class PostgresPlacesRepository(
                         orderBy(GeographyDistance(PlacesTable, PlacesTable.LOCATION_COLUMN, it.center) to SortOrder.ASC)
                     }
                 }
-                .orderBy(PlacesTable.name to SortOrder.ASC)
+                // Если мест больше limit, отдаём случайные, но всегда одни и те же: они равномерно
+                // покрывают карту. По алфавиту на ней были бы только места на «А»
+                .orderBy(CustomStringFunction("md5", PlacesTable.id) to SortOrder.ASC)
                 .limit(query.limit)
                 .mapNotNull { it.toPlace() }
+                .let { places -> if (query.near == null) places.sortedWith(byName) else places }
         }
 
     override suspend fun replaceCityPlaces(cityId: String, places: List<Place>): Int =
@@ -86,7 +92,7 @@ class PostgresPlacesRepository(
             // Всё в одной транзакции: клиенты никогда не увидят «полуимпортированный» город.
             val syncStartedAt = OffsetDateTime.now()
 
-            PlacesTable.batchUpsert(places, PlacesTable.id) { place ->
+            PlacesTable.batchUpsert(places, PlacesTable.cityId, PlacesTable.id) { place ->
                 this[PlacesTable.id] = place.id
                 this[PlacesTable.cityId] = cityId
                 this[PlacesTable.name] = place.name
@@ -99,6 +105,12 @@ class PostgresPlacesRepository(
                 this[PlacesTable.website] = place.website
                 this[PlacesTable.instagram] = place.instagram
                 this[PlacesTable.cuisine] = place.cuisine
+                this[PlacesTable.kind] = place.kind
+                this[PlacesTable.whatsapp] = place.whatsapp
+                this[PlacesTable.telegram] = place.telegram
+                this[PlacesTable.photoUrl] = place.photo?.url
+                this[PlacesTable.photoPage] = place.photo?.page
+                this[PlacesTable.photoCredit] = place.photo?.credit
                 this[PlacesTable.updatedAt] = syncStartedAt
             }
 
@@ -107,6 +119,8 @@ class PostgresPlacesRepository(
                 (PlacesTable.cityId eq cityId) and (PlacesTable.updatedAt less syncStartedAt)
             }
         }
+
+    private val byName = compareBy(String.CASE_INSENSITIVE_ORDER, Place::name)
 
     private fun matches(text: String): Op<Boolean> {
         val byName: Op<Boolean> = UnaccentContains(listOf(PlacesTable.name), text)
@@ -130,6 +144,12 @@ class PostgresPlacesRepository(
             website = this[PlacesTable.website],
             instagram = this[PlacesTable.instagram],
             cuisine = this[PlacesTable.cuisine],
+            kind = this[PlacesTable.kind],
+            whatsapp = this[PlacesTable.whatsapp],
+            telegram = this[PlacesTable.telegram],
+            photo = this[PlacesTable.photoUrl]?.let {
+                Photo(it, this[PlacesTable.photoPage].orEmpty(), this[PlacesTable.photoCredit].orEmpty())
+            },
         )
     }
 }

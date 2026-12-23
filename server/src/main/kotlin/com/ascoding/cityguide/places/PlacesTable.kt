@@ -22,10 +22,16 @@ object PlacesTable : Table("places") {
     val website = text("website").nullable()
     val instagram = text("instagram").nullable()
     val cuisine = text("cuisine").nullable()
+    val kind = text("kind").nullable()
+    val whatsapp = text("whatsapp").nullable()
+    val telegram = text("telegram").nullable()
+    val photoUrl = text("photo_url").nullable()
+    val photoPage = text("photo_page").nullable()
+    val photoCredit = text("photo_credit").nullable()
     val updatedAt = timestampWithTimeZone("updated_at")
 
     /** Имя вычисляемой колонки geography(Point) из миграции V1. */
     const val LOCATION_COLUMN = "location"
 
-    override val primaryKey = PrimaryKey(id)
+    override val primaryKey = PrimaryKey(cityId, id)
 }

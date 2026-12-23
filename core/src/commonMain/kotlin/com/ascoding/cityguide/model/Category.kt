@@ -21,10 +21,11 @@ enum class Category {
     @SerialName("fast_food")
     FAST_FOOD,
 
+    /** Бары, пабы и ночные клубы. */
     @SerialName("bar")
     BAR,
 
-    /** Достопримечательности и музеи. */
+    /** Достопримечательности, музеи и храмы. */
     @SerialName("sight")
     SIGHT,
 
@@ -35,10 +36,11 @@ enum class Category {
     @SerialName("hotel")
     HOTEL,
 
-    /** Супермаркеты и торговые центры. */
+    /** Супермаркеты, магазины у дома, рынки и торговые центры. */
     @SerialName("shop")
     SHOP,
 
+    /** Банки, банкоматы и обмен валюты. */
     @SerialName("bank")
     BANK,
 

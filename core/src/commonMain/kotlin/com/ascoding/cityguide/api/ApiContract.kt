@@ -8,9 +8,20 @@ object ApiContract {
     const val CITIES_PATH = "/cities"
     const val PARAM_QUERY = "query"
 
+    /** GET /cities/search?query=стамбул — города всего мира. Только по явному запросу, не при наборе текста. */
+    const val CITY_SEARCH_PATH = "/cities/search"
+
+    /**
+     * POST /cities/{id} — загрузить на сервер город, найденный через [CITY_SEARCH_PATH].
+     * 202, пока город загружается: запрос нужно повторять, пока не придёт 200 с городом.
+     * 503, если в очереди слишком много городов.
+     */
+    fun cityPath(id: String) = "$CITIES_PATH/$id"
+
     /** GET /places?cityId=almaty&category=cafe&query=больница&bbox=minLon,minLat,maxLon,maxLat&near=lon,lat,radiusMeters&limit=200 */
     const val PLACES_PATH = "/places"
     const val PARAM_CITY_ID = "cityId"
+    /** Одна или несколько через запятую: `cafe,food`. */
     const val PARAM_CATEGORY = "category"
     /** [PARAM_QUERY] ищет по названию, виду места («больница») и кухне («пицца»). */
     const val MAX_QUERY_LENGTH = 100
@@ -19,8 +30,6 @@ object ApiContract {
     const val PARAM_LIMIT = "limit"
 
     const val DEFAULT_PLACES_LIMIT = 200
-    // ponytail: карта грузит категорию города целиком (в Бангкоке 4272 заведения);
-    // станет больше — загружать по видимой области через bbox
     const val MAX_PLACES_LIMIT = 5000
 
     /** GET /route?from=lon,lat&to=lon,lat&mode=foot — маршрут; 404, если его нет. */

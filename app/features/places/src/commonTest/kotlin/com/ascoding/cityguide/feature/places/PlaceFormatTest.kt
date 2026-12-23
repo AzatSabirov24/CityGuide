@@ -44,4 +44,23 @@ class PlaceFormatTest {
         assertEquals("Местная", formatCuisine("regional;local"))
         assertEquals("Bubble tea", formatCuisine("bubble_tea"))
     }
+
+    @Test
+    fun kindIsMorePreciseThanCategory() {
+        val cafe = Place("node/1", "A", Category.CAFE, 43.25, 76.96, address = "Абая, 1")
+        assertEquals("Кафе · Абая, 1", cafe.summary)
+        assertEquals("Пекарня", cafe.copy(kind = "bakery").kindTitle)
+        assertEquals("Ресторан", cafe.copy(category = Category.FOOD, kind = "restaurant").kindTitle)
+    }
+
+    @Test
+    fun messengersAreShownOnlyWhenKnown() {
+        val place = Place("node/1", "A", Category.CAFE, 43.25, 76.96)
+        assertEquals(emptyList(), messengerLinks(place))
+        assertEquals(
+            listOf("WhatsApp" to "https://wa.me/77011234567", "Telegram" to "https://t.me/+77011234567"),
+            messengerLinks(place.copy(whatsapp = "77011234567")),
+        )
+        assertEquals(listOf("Telegram" to "https://t.me/coffee"), messengerLinks(place.copy(telegram = "coffee")))
+    }
 }

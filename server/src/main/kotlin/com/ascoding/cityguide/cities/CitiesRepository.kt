@@ -1,14 +1,18 @@
 package com.ascoding.cityguide.cities
 
 import com.ascoding.cityguide.db.UnaccentContains
+import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.City
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import org.jetbrains.exposed.v1.jdbc.update
@@ -22,7 +26,10 @@ object CitiesTable : Table("cities") {
     val country = text("country")
     val lat = double("lat")
     val lon = double("lon")
-    val osmAreaId = long("osm_area_id")
+    val minLon = double("min_lon")
+    val minLat = double("min_lat")
+    val maxLon = double("max_lon")
+    val maxLat = double("max_lat")
     val nameLanguages = text("name_languages")
     val importedAt = timestampWithTimeZone("imported_at").nullable()
 
@@ -32,7 +39,8 @@ object CitiesTable : Table("cities") {
 /** Данные, которые нужны импорту, но не нужны клиенту. */
 data class CityImportSource(
     val id: String,
-    val osmAreaId: Long,
+    /** Прямоугольник, из которого берём места. */
+    val area: BoundingBox,
     val nameLanguages: List<String>,
 )
 
@@ -41,6 +49,12 @@ interface CitiesRepository {
     suspend fun getCities(query: String? = null): List<City>
 
     suspend fun exists(cityId: String): Boolean
+
+    /** null, если города нет или его места ещё не загружены. */
+    suspend fun findImported(cityId: String): City?
+
+    /** Уже существующий город не меняется. */
+    suspend fun add(found: FoundCity, nameLanguages: List<String>)
 
     suspend fun getImportSources(): List<CityImportSource>
 
@@ -66,11 +80,38 @@ class PostgresCitiesRepository(
         !CitiesTable.selectAll().where { CitiesTable.id eq cityId }.empty()
     }
 
+    override suspend fun findImported(cityId: String): City? = suspendTransaction(database) {
+        CitiesTable.selectAll()
+            .where { (CitiesTable.id eq cityId) and CitiesTable.importedAt.isNotNull() }
+            .singleOrNull()?.toCity()
+    }
+
+    override suspend fun add(found: FoundCity, nameLanguages: List<String>) {
+        suspendTransaction(database) {
+            CitiesTable.insertIgnore {
+                it[id] = found.city.id
+                it[name] = found.city.name
+                it[nameEn] = found.nameEn
+                it[nameLocal] = found.nameLocal
+                it[country] = found.city.country
+                it[lat] = found.city.lat
+                it[lon] = found.city.lon
+                it[minLon] = found.area.minLon
+                it[minLat] = found.area.minLat
+                it[maxLon] = found.area.maxLon
+                it[maxLat] = found.area.maxLat
+                it[CitiesTable.nameLanguages] = nameLanguages.joinToString(",")
+            }
+        }
+    }
+
     override suspend fun getImportSources(): List<CityImportSource> = suspendTransaction(database) {
         CitiesTable.selectAll().orderBy(CitiesTable.id to SortOrder.ASC).map {
             CityImportSource(
                 id = it[CitiesTable.id],
-                osmAreaId = it[CitiesTable.osmAreaId],
+                area = BoundingBox(
+                    it[CitiesTable.minLon], it[CitiesTable.minLat], it[CitiesTable.maxLon], it[CitiesTable.maxLat],
+                ),
                 nameLanguages = it[CitiesTable.nameLanguages].split(",").map(String::trim).filter(String::isNotEmpty),
             )
         }

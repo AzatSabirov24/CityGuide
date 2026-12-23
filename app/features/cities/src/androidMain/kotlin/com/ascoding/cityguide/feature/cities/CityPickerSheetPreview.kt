@@ -20,5 +20,7 @@ private fun CityPickerPreview() {
         onQueryChange = {},
         onCitySelected = {},
         onRetry = {},
+        onSearchWorld = {},
+        onDownload = {},
     )
 }
