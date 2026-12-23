@@ -5,6 +5,10 @@ import com.ascoding.cityguide.cities.FoundCity
 import com.ascoding.cityguide.cities.PostgresCitiesRepository
 import com.ascoding.cityguide.db.DatabaseConfig
 import com.ascoding.cityguide.db.DatabaseFactory
+import com.ascoding.cityguide.google.CachedGooglePlaceFinder
+import com.ascoding.cityguide.google.DisplayName
+import com.ascoding.cityguide.google.GooglePlace
+import com.ascoding.cityguide.google.LatLng
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
@@ -49,6 +53,22 @@ class PostgresPlacesRepositoryTest {
         val cafes = places.getPlaces(PlacesQuery(ALMATY, listOf(Category.CAFE)))
 
         assertEquals(listOf("Абрикос", "Кофейня"), cafes.map { it.name })
+    }
+
+    @Test
+    fun `google is asked once per place and within the limit`() = runBlocking {
+        val (cafe, food) = FakePlacesRepository.samplePlaces
+        var requests = 0
+        val finder = CachedGooglePlaceFinder(database, monthlyLimit = 1) {
+            requests++
+            listOf(GooglePlace("g1", DisplayName("Кофейня Абая"), LatLng(cafe.lat, cafe.lon)))
+        }
+        places.replaceCityPlaces(ALMATY, listOf(cafe.copy(name = "Кофейня на Абая")))
+
+        assertEquals("Кофейня на Абая", places.findPlace(cafe.id)?.name)
+        repeat(2) { assertEquals("g1", finder.findId(cafe.copy(name = "Кофейня на Абая"))) }
+        assertNull(finder.findId(food))
+        assertEquals(1, requests)
     }
 
     @Test

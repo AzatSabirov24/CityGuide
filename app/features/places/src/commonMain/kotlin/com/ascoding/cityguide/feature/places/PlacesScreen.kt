@@ -530,7 +530,7 @@ private fun SearchField(onSearch: (String) -> Unit, onClose: () -> Unit) {
     OutlinedTextField(
         value = text,
         onValueChange = { text = it },
-        placeholder = { Text("Больница, пицца, название…") },
+        placeholder = { Text("Адрес, название, больница…") },
         singleLine = true,
         leadingIcon = {
             IconButton(onClick = onClose) { Icon(CloseIcon, contentDescription = "Закрыть поиск") }
@@ -650,7 +650,7 @@ private val SearchIcon by lazy {
             "M9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z",
     )
 }
-private val CloseIcon by lazy {
+internal val CloseIcon by lazy {
     icon(
         "Close",
         "M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z",

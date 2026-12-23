@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -24,10 +25,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -36,17 +39,27 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.ascoding.cityguide.feature.places.data.PlacesRepository
+import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.Photo
 import com.ascoding.cityguide.model.Place
 
 /**
- * Подробности о месте. Все данные уже есть в [place], отдельный запрос не нужен.
+ * Подробности о месте. Если оно есть в Google, вместо наших данных — карточка с рейтингом, фото и отзывами.
  * [onBuildRoute] показывает маршрут на нашей карте; где её нет, открываем Google Карты.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlaceDetailsScreen(place: Place, onBuildRoute: () -> Unit, onBack: () -> Unit) {
+fun PlaceDetailsScreen(place: Place, repository: PlacesRepository, onBuildRoute: () -> Unit, onBack: () -> Unit) {
     val uriHandler = LocalUriHandler.current
+    var google by remember(place.id) {
+        mutableStateOf<GoogleCard>(if (isGoogleCardSupported && place.category != Category.ADDRESS) GoogleCard.Searching else GoogleCard.None)
+    }
+    LaunchedEffect(place.id) {
+        if (google == GoogleCard.Searching) {
+            google = repository.findGoogleId(place)?.let(GoogleCard::Found) ?: GoogleCard.None
+        }
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -55,33 +68,61 @@ fun PlaceDetailsScreen(place: Place, onBuildRoute: () -> Unit, onBack: () -> Uni
             )
         },
     ) { padding ->
-        Column(
-            Modifier.padding(padding).widthIn(max = 640.dp).fillMaxSize()
-                .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        ) {
-            place.photo?.let { PlacePhoto(it, place.name) }
-            SelectionContainer { Text(place.name, style = MaterialTheme.typography.headlineMedium) }
-            Spacer(Modifier.height(16.dp))
+        // Карточка Google прокручивается сама, поэтому с ней экран не прокручиваем
+        val scroll = if (google == GoogleCard.None) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        Column(Modifier.padding(padding).widthIn(max = 640.dp).fillMaxSize().then(scroll).padding(horizontal = 16.dp)) {
+            if (google == GoogleCard.None) place.photo?.let { PlacePhoto(it, place.name) }
+            // В карточке Google название уже есть
+            if (google !is GoogleCard.Found) {
+                SelectionContainer { Text(place.name, style = MaterialTheme.typography.headlineMedium) }
+                Spacer(Modifier.height(16.dp))
+            }
             Button(
                 onClick = { if (isMapSupported) onBuildRoute() else uriHandler.open(googleRouteUrl(place)) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Построить маршрут") }
             Messengers(place)
             Spacer(Modifier.height(8.dp))
-
-            place.address?.let { DetailRow("Адрес", it) }
-            place.openingHours?.let { DetailRow("Часы работы", formatOpeningHours(it)) }
-            place.cuisine?.let { DetailRow("Кухня", formatCuisine(it)) }
-            place.phone?.let { phone ->
-                DetailRow("Телефон", phone) { uriHandler.open(phoneUrl(phone)) }
-            }
-            place.website?.let { url ->
-                DetailRow("Сайт", url.substringAfter("://").removeSuffix("/")) { uriHandler.open(url) }
-            }
-            place.instagram?.let { account ->
-                DetailRow("Instagram", "@$account") { uriHandler.open("https://www.instagram.com/$account/") }
+            when (val card = google) {
+                GoogleCard.Searching -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                is GoogleCard.Found -> {
+                    // Instagram в карточке Google нет, остальное она показывает сама
+                    InstagramRow(place)
+                    GooglePlaceCard(card.id, onError = { google = GoogleCard.None }, Modifier.fillMaxWidth().weight(1f))
+                }
+                GoogleCard.None -> OwnDetails(place)
             }
         }
+    }
+}
+
+private sealed interface GoogleCard {
+    data object Searching : GoogleCard
+    data class Found(val id: String) : GoogleCard
+    data object None : GoogleCard
+}
+
+@Composable
+private fun OwnDetails(place: Place) {
+    val uriHandler = LocalUriHandler.current
+    // У дома адрес уже в заголовке, а здесь его район
+    place.address?.let { DetailRow(if (place.category == Category.ADDRESS) "Расположение" else "Адрес", it) }
+    place.openingHours?.let { DetailRow("Часы работы", formatOpeningHours(it)) }
+    place.cuisine?.let { DetailRow("Кухня", formatCuisine(it)) }
+    place.phone?.let { phone ->
+        DetailRow("Телефон", phone) { uriHandler.open(phoneUrl(phone)) }
+    }
+    place.website?.let { url ->
+        DetailRow("Сайт", url.substringAfter("://").removeSuffix("/")) { uriHandler.open(url) }
+    }
+    InstagramRow(place)
+}
+
+@Composable
+private fun InstagramRow(place: Place) {
+    val uriHandler = LocalUriHandler.current
+    place.instagram?.let { account ->
+        DetailRow("Instagram", "@$account") { uriHandler.open("https://www.instagram.com/$account/") }
     }
 }
 

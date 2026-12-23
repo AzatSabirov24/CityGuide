@@ -23,7 +23,7 @@ object ApiContract {
     const val PARAM_CITY_ID = "cityId"
     /** Одна или несколько через запятую: `cafe,food`. */
     const val PARAM_CATEGORY = "category"
-    /** [PARAM_QUERY] ищет по названию, виду места («больница») и кухне («пицца»). */
+    /** [PARAM_QUERY] ищет по названию, виду места («больница»), кухне («пицца») и адресу («Абая 10»). */
     const val MAX_QUERY_LENGTH = 100
     const val PARAM_BBOX = "bbox"
     const val PARAM_NEAR = "near"
@@ -31,6 +31,10 @@ object ApiContract {
 
     const val DEFAULT_PLACES_LIMIT = 200
     const val MAX_PLACES_LIMIT = 5000
+
+    /** GET /places/google?id=node/123 — ID этого места в Google текстом; 204, если его там нет. */
+    const val GOOGLE_PLACE_PATH = "/places/google"
+    const val PARAM_ID = "id"
 
     /** GET /route?from=lon,lat&to=lon,lat&mode=foot — маршрут; 404, если его нет. */
     const val ROUTE_PATH = "/route"

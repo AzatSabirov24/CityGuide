@@ -26,10 +26,13 @@ This is a Kotlin Multiplatform project targeting Android, iOS, Web, Desktop (JVM
 
 ### Local backend
 
+Step-by-step guide with troubleshooting (in Russian): [server/README.md](./server/README.md).
+
 The server needs PostgreSQL + PostGIS, which runs in Docker:
 
 ```shell
-docker compose up -d            # start the database
+routing/build.sh                # once: download the Almaty road map and prepare walking routes
+docker compose up -d            # start the database and the walking router
 ./gradlew :server:importOsm     # import places of all cities (re-run to sync)
 ./gradlew :server:run           # start the API on http://localhost:8080
 ```
@@ -39,6 +42,12 @@ Database settings come from environment variables `DB_URL`, `DB_USER`, `DB_PASSW
 migrations, users add others in the app (`POST /cities/{osmId}`);
 `IMPORT_CITY=bangkok ./gradlew :server:importOsm` imports a single city.
 Places come from OpenStreetMap and are completed from [Overture Maps](https://overturemaps.org).
+Walking routes come from our own OSRM (`routing/`), which crosses big roads only at crossings. Re-run
+`routing/build.sh` to refresh the map. Without it, outside Almaty and for cars the server uses the public OSRM.
+
+Ratings, photos and reviews are shown by the Google Places UI Kit card. It needs `GOOGLE_PLACES_KEY` in
+`local.properties`; without the key the apps show only our own data.
+
 Server tests use Testcontainers, so Docker must be running.
 
 ### Running the apps

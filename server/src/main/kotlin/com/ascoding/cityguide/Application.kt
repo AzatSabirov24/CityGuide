@@ -5,11 +5,17 @@ import com.ascoding.cityguide.cities.CitiesRepository
 import com.ascoding.cityguide.cities.CityDownloads
 import com.ascoding.cityguide.cities.CityFinder
 import com.ascoding.cityguide.cities.NominatimCityFinder
+import com.ascoding.cityguide.cities.NominatimClient
 import com.ascoding.cityguide.cities.PostgresCitiesRepository
 import com.ascoding.cityguide.cities.citiesRoutes
 import com.ascoding.cityguide.db.DatabaseConfig
 import com.ascoding.cityguide.db.DatabaseFactory
+import com.ascoding.cityguide.google.CachedGooglePlaceFinder
+import com.ascoding.cityguide.google.GooglePlaceFinder
+import com.ascoding.cityguide.google.GooglePlacesClient
 import com.ascoding.cityguide.osm.CityImporter
+import com.ascoding.cityguide.places.AddressFinder
+import com.ascoding.cityguide.places.NominatimAddressFinder
 import com.ascoding.cityguide.places.PlacesRepository
 import com.ascoding.cityguide.places.PostgresPlacesRepository
 import com.ascoding.cityguide.places.placesRoutes
@@ -36,13 +42,20 @@ fun main() {
     val placesRepository = PostgresPlacesRepository(database)
     val citiesRepository = PostgresCitiesRepository(database)
 
-    val cityFinder = NominatimCityFinder()
+    val nominatim = NominatimClient()
+    val cityFinder = NominatimCityFinder(nominatim)
+    val addressFinder = NominatimAddressFinder(nominatim)
     val importer = CityImporter(citiesRepository, placesRepository)
     // Импорт не должен прерываться, когда клиент закрыл приложение, или падать из-за соседнего
     val downloads = CityDownloads(CoroutineScope(SupervisorJob() + Dispatchers.IO)) { importer.add(it, cityFinder) }
 
+    // Без ключа сервер работает, просто у мест нет карточек Google
+    val google = System.getenv("GOOGLE_PLACES_KEY")?.takeIf(String::isNotBlank)
+        ?.let { key -> CachedGooglePlaceFinder(database, search = GooglePlacesClient(key)::search) }
+        ?: GooglePlaceFinder { null }
+
     embeddedServer(Netty, port = ApiContract.SERVER_PORT, host = "0.0.0.0") {
-        module(placesRepository, citiesRepository, OsrmRouteService(), cityFinder, downloads)
+        module(placesRepository, citiesRepository, OsrmRouteService(), cityFinder, addressFinder, downloads, google)
     }.start(wait = true)
 }
 
@@ -55,7 +68,9 @@ fun Application.module(
     citiesRepository: CitiesRepository,
     routeService: RouteService,
     cityFinder: CityFinder,
+    addressFinder: AddressFinder,
     downloads: CityDownloads,
+    google: GooglePlaceFinder,
 ) {
     install(ContentNegotiation) {
         // Подробности есть не у всех мест: пустые поля не отправляем
@@ -72,7 +87,7 @@ fun Application.module(
             call.respondText("CityGuide API")
         }
         citiesRoutes(citiesRepository, cityFinder, downloads)
-        placesRoutes(placesRepository, citiesRepository)
+        placesRoutes(placesRepository, citiesRepository, addressFinder, google)
         routeRoutes(routeService)
     }
 }

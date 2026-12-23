@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -14,10 +15,17 @@ dependencies {
     implementation(project(":app:shared"))
 
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.fragment)
+    implementation(libs.google.places)
 
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)
 }
+
+// Ключ Google лежит в local.properties, его нет в git. Без него приложение собирается, но без карточек Google
+val googlePlacesKey: String = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText
+    .map { text -> Properties().apply { load(text.reader()) }.getProperty("GOOGLE_PLACES_KEY", "") }
+    .getOrElse("")
 
 android {
     namespace = "com.ascoding.cityguide"
@@ -33,6 +41,7 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "GOOGLE_PLACES_KEY", "\"$googlePlacesKey\"")
     }
     packaging {
         resources {
@@ -54,5 +63,6 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }

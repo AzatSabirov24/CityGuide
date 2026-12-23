@@ -3,6 +3,7 @@ package com.ascoding.cityguide.places
 import com.ascoding.cityguide.cities.CitiesRepository
 import com.ascoding.cityguide.cities.CityImportSource
 import com.ascoding.cityguide.cities.FoundCity
+import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.GeoPoint
@@ -26,6 +27,8 @@ class FakePlacesRepository(
                 near.center.distanceMetersTo(GeoPoint(place.lat, place.lon)) <= near.radiusMeters
             }
             .take(query.limit)
+
+    override suspend fun findPlace(id: String): Place? = placesByCity.values.flatten().find { it.id == id }
 
     override suspend fun replaceCityPlaces(cityId: String, places: List<Place>): Int {
         val old = placesByCity[cityId].orEmpty()
@@ -51,7 +54,8 @@ class FakeCitiesRepository(
     override suspend fun getCities(query: String?): List<City> =
         cities.filter { query.isNullOrBlank() || it.name.contains(query, ignoreCase = true) }
 
-    override suspend fun exists(cityId: String): Boolean = cities.any { it.id == cityId }
+    override suspend fun findArea(cityId: String): BoundingBox? =
+        cities.find { it.id == cityId }?.let { BoundingBox(it.lon, it.lat, it.lon, it.lat) }
 
     override suspend fun findImported(cityId: String): City? = cities.find { it.id == cityId }
 

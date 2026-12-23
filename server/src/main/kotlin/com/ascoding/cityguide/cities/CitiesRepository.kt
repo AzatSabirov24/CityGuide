@@ -48,7 +48,8 @@ interface CitiesRepository {
     /** Все города или найденные по названию (русскому, английскому, местному). */
     suspend fun getCities(query: String? = null): List<City>
 
-    suspend fun exists(cityId: String): Boolean
+    /** Границы города; null, если такого города нет. */
+    suspend fun findArea(cityId: String): BoundingBox?
 
     /** null, если города нет или его места ещё не загружены. */
     suspend fun findImported(cityId: String): City?
@@ -76,8 +77,8 @@ class PostgresCitiesRepository(
             .map { it.toCity() }
     }
 
-    override suspend fun exists(cityId: String): Boolean = suspendTransaction(database) {
-        !CitiesTable.selectAll().where { CitiesTable.id eq cityId }.empty()
+    override suspend fun findArea(cityId: String): BoundingBox? = suspendTransaction(database) {
+        CitiesTable.selectAll().where { CitiesTable.id eq cityId }.singleOrNull()?.toArea()
     }
 
     override suspend fun findImported(cityId: String): City? = suspendTransaction(database) {
@@ -109,9 +110,7 @@ class PostgresCitiesRepository(
         CitiesTable.selectAll().orderBy(CitiesTable.id to SortOrder.ASC).map {
             CityImportSource(
                 id = it[CitiesTable.id],
-                area = BoundingBox(
-                    it[CitiesTable.minLon], it[CitiesTable.minLat], it[CitiesTable.maxLon], it[CitiesTable.maxLat],
-                ),
+                area = it.toArea(),
                 nameLanguages = it[CitiesTable.nameLanguages].split(",").map(String::trim).filter(String::isNotEmpty),
             )
         }
@@ -124,6 +123,10 @@ class PostgresCitiesRepository(
             }
         }
     }
+
+    private fun ResultRow.toArea() = BoundingBox(
+        this[CitiesTable.minLon], this[CitiesTable.minLat], this[CitiesTable.maxLon], this[CitiesTable.maxLat],
+    )
 
     private fun ResultRow.toCity() = City(
         id = this[CitiesTable.id],

@@ -12,6 +12,7 @@ import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
 import com.ascoding.cityguide.model.Route
 import com.ascoding.cityguide.model.TravelMode
+import com.ascoding.cityguide.places.AddressFinder
 import com.ascoding.cityguide.places.FakeCitiesRepository
 import com.ascoding.cityguide.places.FakePlacesRepository
 import com.ascoding.cityguide.routes.RouteService
@@ -39,7 +40,9 @@ class ApplicationTest {
             val downloads = CityDownloads(CoroutineScope(Dispatchers.Default)) { id ->
                 if (id == "N9") error("Overpass упал") else FakeCityFinder.find(id)?.city?.copy(available = true)
             }
-            module(FakePlacesRepository(), FakeCitiesRepository(), FakeRouteService, FakeCityFinder, downloads)
+            module(FakePlacesRepository(), FakeCitiesRepository(), FakeRouteService, FakeCityFinder, FakeAddressFinder, downloads) { place ->
+                "google-id".takeIf { place.id == "node/1" }
+            }
         }
         block(createClient { install(ContentNegotiation) { json() } })
     }
@@ -55,6 +58,15 @@ class ApplicationTest {
         val places = response.body<List<Place>>()
         assertTrue(places.isNotEmpty())
         assertTrue(places.all { it.category == Category.CAFE })
+    }
+
+    @Test
+    fun `google id is returned only for a known place found there`() = apiTest { client ->
+        suspend fun google(id: String) = client.get(ApiContract.GOOGLE_PLACE_PATH) { parameter(ApiContract.PARAM_ID, id) }
+
+        assertEquals("google-id", google("node/1").body<String>())
+        assertEquals(HttpStatusCode.NoContent, google("node/2").status)
+        assertEquals(HttpStatusCode.NoContent, google("node/404").status)
     }
 
     @Test
@@ -77,6 +89,23 @@ class ApplicationTest {
 
         assertEquals(listOf("node/2"), search(" чай ").body<List<Place>>().map { it.id })
         assertEquals(HttpStatusCode.BadRequest, search("а".repeat(101)).status)
+    }
+
+    @Test
+    fun `addresses are added to places, failure hides only addresses`() = apiTest { client ->
+        suspend fun search(text: String, vararg extra: Pair<String, String>) = client.get(ApiContract.PLACES_PATH) {
+            parameter(ApiContract.PARAM_CITY_ID, "almaty")
+            parameter(ApiContract.PARAM_QUERY, text)
+            extra.forEach { (name, value) -> parameter(name, value) }
+        }
+        suspend fun ids(text: String, vararg extra: Pair<String, String>) = search(text, *extra).body<List<Place>>().map { it.id }
+
+        assertEquals(listOf("way/10"), ids("Абая 10"))
+        assertEquals(listOf("node/2", "way/10"), ids("чайх"))
+        assertEquals(listOf("node/3"), ids("аптека")) // вид места, а не адрес
+        assertEquals(emptyList(), ids("Абая 10", ApiContract.PARAM_NEAR to "76.90,43.22,500"))
+        assertEquals(listOf("node/1"), ids("офейн"))
+        assertEquals(HttpStatusCode.BadGateway, search("сбой").status)
     }
 
     @Test
@@ -185,6 +214,12 @@ private object FakeCityFinder : CityFinder {
         listOf(city("R5", 43.24, 76.90), city("N1", 41.006, 28.976), city("R2", 41.01, 28.98))
 
     override suspend fun find(id: String) = search("").find { it.city.id == id }
+}
+
+private object FakeAddressFinder : AddressFinder {
+    override suspend fun search(query: String, area: BoundingBox, withOrganizations: Boolean): List<Place> =
+        if (query in setOf("офейн", "сбой")) error("Nominatim упал")
+        else listOf(Place("way/10", "проспект Абая, 10", Category.ADDRESS, 43.2419, 76.9468))
 }
 
 private object FakeRouteService : RouteService {

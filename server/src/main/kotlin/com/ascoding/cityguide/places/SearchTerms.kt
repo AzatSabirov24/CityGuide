@@ -42,3 +42,6 @@ internal fun cuisinesFor(query: String): List<String> {
     val text = normalize(query)
     return cuisineNames.filterValues { normalize(it) == text }.keys.toList()
 }
+
+/** «Аптеки», «пицца»: ищут не адрес. */
+internal fun isPlaceType(query: String) = categoriesFor(query).isNotEmpty() || cuisinesFor(query).isNotEmpty()

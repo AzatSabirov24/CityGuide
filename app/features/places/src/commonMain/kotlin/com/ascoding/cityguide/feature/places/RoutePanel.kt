@@ -14,6 +14,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,13 +38,17 @@ internal fun RoutePanel(
 ) {
     val uriHandler = LocalUriHandler.current
     ElevatedCard(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 8.dp, bottom = 4.dp)) {
-            Text(
-                text = state.place.name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = state.place.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onClose) { Icon(CloseIcon, contentDescription = "Закрыть") }
+            }
             // В пути карта важнее: оставляем только время и расстояние
             if (!state.following) Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -89,18 +95,12 @@ internal fun RoutePanel(
                 }
                 is RouteContent.Error -> Text(content.message, color = MaterialTheme.colorScheme.error)
             }
-            Row(Modifier.align(Alignment.End)) {
-                // Ссылку на исправление карты требуют правила сервиса маршрутов FOSSGIS
-                if (state.content is RouteContent.Success) {
-                    TextButton(onClick = { uriHandler.open("https://www.openstreetmap.org/fixthemap") }) {
-                        Text("Ошибка на карте?")
-                    }
-                }
-                if (state.content is RouteContent.Error) TextButton(onClick = onRetry) { Text("Повторить") }
-                TextButton(onClick = onClose) { Text("Закрыть") }
-                if (state.content is RouteContent.Success && !state.following) {
-                    Button(onClick = onStart) { Text("В путь") }
-                }
+            val action = Modifier.align(Alignment.End).padding(end = 12.dp)
+            if (state.content is RouteContent.Error) {
+                TextButton(onClick = onRetry, modifier = action) { Text("Повторить") }
+            }
+            if (state.content is RouteContent.Success && !state.following) {
+                Button(onClick = onStart, modifier = action) { Text("В путь", maxLines = 1, softWrap = false) }
             }
         }
     }

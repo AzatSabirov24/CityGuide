@@ -65,6 +65,7 @@ fun App() {
                     onRouteHandled = { routeTo = null },
                 )
                 placeDetailsEntry(
+                    repository = AppContainer.placesRepository,
                     onBuildRoute = { place ->
                         routeTo = place
                         backStack.removeLastOrNull()

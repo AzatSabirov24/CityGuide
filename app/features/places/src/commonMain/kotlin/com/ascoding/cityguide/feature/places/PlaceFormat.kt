@@ -88,6 +88,10 @@ private val kindTitles = mapOf(
     "guest_house" to "Гостевой дом",
     "clinic" to "Клиника",
     "college" to "Колледж",
+    "building" to "Здание",
+    "street" to "Улица",
+    "residential" to "Жилой комплекс",
+    "district" to "Район",
 )
 
 /** Что это за место: «Пекарня», «Ресторан». */
@@ -107,6 +111,7 @@ internal val Place.kindTitle: String
         Category.HOSPITAL -> "Больница"
         Category.PHARMACY -> "Аптека"
         Category.UNIVERSITY -> "Вуз"
+        Category.ADDRESS -> "Адрес"
     }
 
 /** «Кафе · проспект Абая, 10» */

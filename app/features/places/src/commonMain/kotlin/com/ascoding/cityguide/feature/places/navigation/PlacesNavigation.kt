@@ -45,9 +45,18 @@ fun EntryProviderScope<NavKey>.placesEntry(
     }
 }
 
-fun EntryProviderScope<NavKey>.placeDetailsEntry(onBuildRoute: (Place) -> Unit, onBack: () -> Unit) {
+fun EntryProviderScope<NavKey>.placeDetailsEntry(
+    repository: PlacesRepository,
+    onBuildRoute: (Place) -> Unit,
+    onBack: () -> Unit,
+) {
     entry<PlaceDetailsKey> { key ->
-        PlaceDetailsScreen(place = key.place, onBuildRoute = { onBuildRoute(key.place) }, onBack = onBack)
+        PlaceDetailsScreen(
+            place = key.place,
+            repository = repository,
+            onBuildRoute = { onBuildRoute(key.place) },
+            onBack = onBack,
+        )
     }
 }
 
