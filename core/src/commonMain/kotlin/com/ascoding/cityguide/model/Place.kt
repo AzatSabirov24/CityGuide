@@ -19,4 +19,19 @@ data class Place(
     val instagram: String? = null,
     /** Значения OSM через `;`: `pizza;italian`. */
     val cuisine: String? = null,
+    /** Точнее категории: тег OSM или вид из Overture (`bakery`, `atm`, `museum`). */
+    val kind: String? = null,
+    /** Мобильный номер одними цифрами с кодом страны. */
+    val whatsapp: String? = null,
+    /** Имя аккаунта без @. */
+    val telegram: String? = null,
+    val photo: Photo? = null,
+)
+
+@Serializable
+data class Photo(
+    val url: String,
+    /** Страница с автором и лицензией: ссылка на неё — условие лицензии. */
+    val page: String,
+    val credit: String,
 )

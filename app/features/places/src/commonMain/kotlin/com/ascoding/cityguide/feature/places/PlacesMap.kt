@@ -9,17 +9,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import com.ascoding.cityguide.model.BoundingBox as VisibleArea
 import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.GeoCircle
 import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
 import com.ascoding.cityguide.model.Route
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -78,6 +83,8 @@ internal fun PlacesMap(
     /** Один раз показать все [places]: это найденное по запросу. */
     showResults: Boolean,
     onResultsShown: () -> Unit,
+    /** Карта остановилась и показывает эту область. */
+    onAreaVisible: (VisibleArea) -> Unit,
     route: Route?,
     /** Края карты под нашими чипсами и системными панелями. */
     covered: PaddingValues,
@@ -196,6 +203,23 @@ internal fun PlacesMap(
         )
     }
 
+    LaunchedEffect(mapState) {
+        snapshotFlow { mapState.viewport?.visibleBounds.takeIf { !mapState.isCameraMoving } }
+            .collectLatest { bounds ->
+                if (bounds == null) return@collectLatest
+                // Карту часто двигают несколькими жестами подряд
+                delay(AREA_DELAY)
+                onAreaVisible(
+                    VisibleArea(
+                        minLon = bounds.west.coerceIn(-180.0, 180.0),
+                        minLat = bounds.south.coerceIn(-90.0, 90.0),
+                        maxLon = bounds.east.coerceIn(-180.0, 180.0),
+                        maxLat = bounds.north.coerceIn(-90.0, 90.0),
+                    ),
+                )
+            }
+    }
+
     // Выбрали радиус — показываем его целиком
     LaunchedEffect(radiusKm, radiusCenter) {
         if (radiusKm != null && radiusCenter != null && route == null) {
@@ -267,6 +291,7 @@ internal fun PlacesMap(
 
 /** Около 300 м, в градусах. */
 private const val RESULTS_MARGIN = 0.003
+private val AREA_DELAY = 300.milliseconds
 private const val ID = "id"
 private const val NAME = "name"
 private val UserColor = Color(0xFF1A73E8)

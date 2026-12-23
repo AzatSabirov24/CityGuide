@@ -59,9 +59,34 @@ class OsmPlaceMapperTest {
     }
 
     @Test
+    fun `cafe is kept when only another name tag or no name is filled`() {
+        fun name(vararg tags: Pair<String, String>) =
+            OsmPlaceMapper.toPlace(OsmElement("node", 1, 43.0, 76.0, tags = mapOf("amenity" to "cafe") + tags))?.name
+
+        assertEquals("Navat", name("name:en" to "Navat"))
+        assertEquals("Starbucks", name("brand" to "Starbucks"))
+        assertEquals("Кафе без названия", name())
+    }
+
+    @Test
+    fun `atms, exchanges, markets and temples are mapped`() {
+        fun place(vararg tags: Pair<String, String>) =
+            OsmPlaceMapper.toPlace(OsmElement("node", 1, 43.0, 76.0, tags = mapOf(*tags)))?.let { it.category to it.name }
+
+        assertEquals(Category.BANK to "Банкомат Kaspi", place("amenity" to "atm", "operator" to "Kaspi"))
+        assertEquals(Category.BANK to "Halyk ATM", place("amenity" to "atm", "name" to "Halyk ATM"))
+        assertEquals(Category.BANK to "Банкомат", place("amenity" to "atm"))
+        assertEquals(Category.BANK to "Обмен валюты", place("amenity" to "bureau_de_change"))
+        assertEquals(Category.SHOP to "Магазин без названия", place("shop" to "convenience"))
+        assertEquals(Category.SHOP to "Зелёный базар", place("amenity" to "marketplace", "name" to "Зелёный базар"))
+        assertEquals(Category.SIGHT to "Wat Pho", place("amenity" to "place_of_worship", "name" to "Wat Pho"))
+        assertNull(place("amenity" to "place_of_worship"))
+    }
+
+    @Test
     fun `unsupported amenity, missing name or coordinates are skipped`() {
         val fuel = OsmElement("node", 1, 43.0, 76.0, tags = mapOf("amenity" to "fuel", "name" to "Заправка"))
-        val noName = OsmElement("node", 2, 43.0, 76.0, tags = mapOf("amenity" to "cafe", "name" to "  "))
+        val noName = OsmElement("node", 2, 43.0, 76.0, tags = mapOf("amenity" to "bank", "name" to "  "))
         val noCoordinates = OsmElement("way", 3, tags = mapOf("amenity" to "cafe", "name" to "Кафе"))
 
         assertNull(OsmPlaceMapper.toPlace(fuel))

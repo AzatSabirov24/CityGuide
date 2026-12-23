@@ -82,7 +82,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ascoding.cityguide.feature.places.location.rememberLocationRequester
-import com.ascoding.cityguide.model.Category
+import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
@@ -132,10 +132,11 @@ internal fun PlacesRoute(
         onBuildRoute = buildRoute,
         onTravelModeSelected = routeViewModel::onModeSelected,
         onCloseRoute = routeViewModel::onClose,
-        onCategorySelected = viewModel::onCategorySelected,
+        onFilterSelected = viewModel::onFilterSelected,
         onSearch = viewModel::onSearch,
         onSearchClear = viewModel::onSearchClear,
         onResultsShown = viewModel::onResultsShown,
+        onAreaVisible = viewModel::onAreaVisible,
         onRadiusSelected = { radiusKm ->
             viewModel.onRadiusSelected(radiusKm)
             if (radiusKm != null) requestLocation()
@@ -162,10 +163,11 @@ fun PlacesScreen(
     onBuildRoute: (Place) -> Unit,
     onTravelModeSelected: (TravelMode) -> Unit,
     onCloseRoute: () -> Unit,
-    onCategorySelected: (Category) -> Unit,
+    onFilterSelected: (PlaceFilter) -> Unit,
     onSearch: (String) -> Unit,
     onSearchClear: () -> Unit,
     onResultsShown: () -> Unit,
+    onAreaVisible: (BoundingBox) -> Unit,
     onRadiusSelected: (Int?) -> Unit,
     onMyLocationClick: () -> Unit,
     onFocused: (GeoPoint) -> Unit,
@@ -186,7 +188,7 @@ fun PlacesScreen(
     }
     val controls = @Composable { modifier: Modifier ->
         TopControls(
-            city, state, onChangeCity, onCategorySelected, onSearch, onSearchClear, onRadiusSelected, modifier,
+            city, state, onChangeCity, onFilterSelected, onSearch, onSearchClear, onRadiusSelected, modifier,
         )
     }
     Scaffold(
@@ -198,7 +200,7 @@ fun PlacesScreen(
             // Карта занимает весь экран, отступы нужны только тому, что лежит поверх неё
             MapWithList(
                 city, state, route, padding, controls, onBuildRoute, onTravelModeSelected, onCloseRoute,
-                onMyLocationClick, onFocused, onResultsShown, onRetry, onOpenDetails,
+                onMyLocationClick, onFocused, onResultsShown, onAreaVisible, onRetry, onOpenDetails,
             )
         } else {
             Column(Modifier.padding(padding).fillMaxSize()) {
@@ -216,7 +218,7 @@ private fun TopControls(
     city: City,
     state: PlacesUiState,
     onChangeCity: () -> Unit,
-    onCategorySelected: (Category) -> Unit,
+    onFilterSelected: (PlaceFilter) -> Unit,
     onSearch: (String) -> Unit,
     onSearchClear: () -> Unit,
     onRadiusSelected: (Int?) -> Unit,
@@ -258,11 +260,11 @@ private fun TopControls(
                     trailingIcon = { Icon(CloseIcon, contentDescription = "Сбросить поиск", Modifier.size(18.dp)) },
                 )
             }
-            chipCategories.forEach { category ->
+            PlaceFilter.entries.forEach { filter ->
                 ElevatedFilterChip(
-                    selected = state.searchText == null && category == state.selectedCategory,
-                    onClick = { onCategorySelected(category) },
-                    label = { Text(category.title) },
+                    selected = state.searchText == null && filter == state.selectedFilter,
+                    onClick = { onFilterSelected(filter) },
+                    label = { Text(filter.title) },
                 )
             }
         }
@@ -294,14 +296,22 @@ private fun MapWithList(
     onMyLocationClick: () -> Unit,
     onFocused: (GeoPoint) -> Unit,
     onResultsShown: () -> Unit,
+    onAreaVisible: (BoundingBox) -> Unit,
     onRetry: () -> Unit,
     onOpenDetails: (Place) -> Unit,
 ) {
-    val places = (state.content as? PlacesContent.Success)?.places.orEmpty()
+    val content = state.content as? PlacesContent.Success
+    val places = content?.places.orEmpty()
     var listOpen by rememberSaveable { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    // Сменили категорию или радиус — выбранного места в новом списке может не быть
-    val selected = remember(places, selectedId) { places.find { it.id == selectedId } }
+    // Сменили категорию или радиус — выбранного места в новом списке может не быть.
+    // А если просто сдвинули карту, помним его: карточка не должна закрываться сама
+    val lastSelected = remember(selectedId, state.selectedFilter, state.searchText, state.radiusKm) {
+        arrayOfNulls<Place>(1)
+    }
+    val selected = remember(places, selectedId, lastSelected) {
+        places.find { it.id == selectedId }?.also { lastSelected[0] = it } ?: lastSelected[0]
+    }
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val sides = PaddingValues(
@@ -322,6 +332,7 @@ private fun MapWithList(
             onFocused = onFocused,
             showResults = state.showResults,
             onResultsShown = onResultsShown,
+            onAreaVisible = onAreaVisible,
             covered = PaddingValues(
                 start = padding.calculateStartPadding(direction),
                 top = controlsHeight,
@@ -376,7 +387,19 @@ private fun MapWithList(
                     )
                 }
                 if (places.isNotEmpty()) {
-                    Button(onClick = { listOpen = true }) { Text("Списком: ${places.size}") }
+                    val truncated = content?.truncated == true
+                    if (truncated) {
+                        Surface(shape = MaterialTheme.shapes.small, shadowElevation = 1.dp) {
+                            Text(
+                                text = "Приблизьте карту, чтобы увидеть все места",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                    Button(onClick = { listOpen = true }) {
+                        Text("Списком: ${places.size}" + if (truncated) "+" else "")
+                    }
                 }
             }
         }
@@ -437,19 +460,20 @@ private fun PlaceCard(
     onOpenDetails: () -> Unit,
     onClose: () -> Unit,
 ) {
-    ElevatedCard(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 8.dp, bottom = 4.dp)) {
-            Text(place.name, style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = place.address ?: place.category.title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(Modifier.align(Alignment.End)) {
-                TextButton(onClick = onClose) { Text("Закрыть") }
-                TextButton(onClick = onOpenDetails) { Text("Подробнее") }
-                TextButton(onClick = onBuildRoute) { Text("Маршрут") }
+    ElevatedCard(onClick = onOpenDetails, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
+        Row {
+            Column(Modifier.weight(1f).padding(start = 16.dp, top = 16.dp)) {
+                Text(place.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = place.summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
+            IconButton(onClick = onClose) { Icon(CloseIcon, contentDescription = "Закрыть") }
+        }
+        TextButton(onClick = onBuildRoute, modifier = Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 4.dp)) {
+            Text("Маршрут")
         }
     }
 }
@@ -475,7 +499,7 @@ private fun SearchField(onSearch: (String) -> Unit, onClose: () -> Unit) {
         trailingIcon = {
             IconButton(onClick = submit, enabled = text.isNotBlank()) { Icon(SearchIcon, contentDescription = "Найти") }
         },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { submit() }),
         shape = MaterialTheme.shapes.medium,
         colors = OutlinedTextFieldDefaults.colors(
@@ -545,7 +569,7 @@ private fun PlacesList(places: List<Place>, onPlaceClick: (Place) -> Unit) {
         items(places, key = { it.id }) { place ->
             ListItem(
                 modifier = Modifier.clickable { onPlaceClick(place) },
-                supportingContent = place.address?.let { address -> { Text(address) } },
+                supportingContent = { Text(place.summary) },
             ) {
                 Text(place.name)
             }
@@ -576,29 +600,6 @@ private fun CenteredBox(content: @Composable () -> Unit) {
         content()
     }
 }
-
-/** Чипсы на карте; остальные категории находятся через поиск. */
-private val chipCategories = listOf(
-    Category.CAFE, Category.FAST_FOOD, Category.BAR, Category.SIGHT, Category.PHARMACY, Category.MASSAGE,
-)
-
-internal val Category.title: String
-    get() = when (this) {
-        Category.FOOD -> "Рестораны"
-        Category.CAFE -> "Кафе"
-        Category.FAST_FOOD -> "Фастфуд"
-        Category.BAR -> "Бары"
-        Category.SIGHT -> "Интересное"
-        Category.MASSAGE -> "Массаж"
-        Category.HOTEL -> "Отели"
-        Category.SHOP -> "Магазины"
-        Category.BANK -> "Банки"
-        Category.PARK -> "Парки"
-        Category.GYM -> "Фитнес"
-        Category.HOSPITAL -> "Больницы"
-        Category.PHARMACY -> "Аптеки"
-        Category.UNIVERSITY -> "Вузы"
-    }
 
 // Material-иконки: ради нескольких штук не тянем библиотеку
 private val DropDownIcon by lazy { icon("ArrowDropDown", "M7,10l5,5 5,-5z") }

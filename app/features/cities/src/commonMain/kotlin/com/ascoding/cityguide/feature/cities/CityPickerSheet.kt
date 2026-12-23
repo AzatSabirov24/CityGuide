@@ -10,9 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -21,12 +25,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,8 +51,11 @@ fun CityPickerSheet(
 ) {
     val viewModel = viewModel { CityPickerViewModel(repository) }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    // ViewModel переживает шторку, а старый запрос в новой шторке не нужен
-    LaunchedEffect(Unit) { viewModel.onQueryChange("") }
+    DisposableEffect(viewModel) {
+        viewModel.onOpen()
+        onDispose { viewModel.onClose() }
+    }
+    LaunchedEffect(state.world.downloaded) { state.world.downloaded?.let(onCitySelected) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         CityPicker(
             state = state,
@@ -54,6 +63,8 @@ fun CityPickerSheet(
             onQueryChange = viewModel::onQueryChange,
             onCitySelected = onCitySelected,
             onRetry = viewModel::onRetry,
+            onSearchWorld = viewModel::onSearchWorld,
+            onDownload = viewModel::onDownload,
         )
     }
 }
@@ -65,6 +76,8 @@ internal fun CityPicker(
     onQueryChange: (String) -> Unit,
     onCitySelected: (City) -> Unit,
     onRetry: () -> Unit,
+    onSearchWorld: () -> Unit,
+    onDownload: (City) -> Unit,
 ) {
     Column(Modifier.imePadding()) {
         Text(
@@ -75,44 +88,94 @@ internal fun CityPicker(
         OutlinedTextField(
             value = state.query,
             onValueChange = onQueryChange,
-            placeholder = { Text("Поиск: Алматы, Bangkok, Hà Nội…") },
+            placeholder = { Text("Любой город: Алматы, Стамбул…") },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSearchWorld() }),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
+        DownloadStatus(state.world)
         // Постоянная высота: иначе шторка прыгает, пока идёт поиск
         Box(Modifier.fillMaxWidth().height(280.dp)) {
-            when (val content = state.content) {
+            when (val content = state.world.search ?: state.content) {
                 CitiesContent.Loading -> Centered { CircularProgressIndicator() }
                 is CitiesContent.Error -> Centered {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(content.message, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
-                        Button(onClick = onRetry) { Text("Повторить") }
+                        Button(onClick = if (state.world.search != null) onSearchWorld else onRetry) { Text("Повторить") }
                     }
                 }
-                is CitiesContent.Success ->
-                    if (content.cities.isEmpty()) {
-                        Centered { Text("Город не найден") }
-                    } else {
-                        CityList(content.cities, currentCityId, onCitySelected)
-                    }
+                is CitiesContent.Success -> CityList(
+                    cities = content.cities,
+                    currentCityId = currentCityId,
+                    canDownload = state.world.downloading == null,
+                    onCitySelected = onCitySelected,
+                    onDownload = onDownload,
+                    // Сначала показываем загруженные города, а весь мир — по кнопке
+                    onSearchWorld = onSearchWorld.takeIf { state.world.search == null && state.query.isNotBlank() },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun CityList(cities: List<City>, currentCityId: String?, onCitySelected: (City) -> Unit) {
-    LazyColumn {
+private fun DownloadStatus(world: WorldState) {
+    val city = world.downloading
+    if (city != null) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text("Добавляем город ${city.name}. Обычно это занимает около минуты", style = MaterialTheme.typography.bodyMedium)
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+        }
+    } else if (world.downloadFailed) {
+        Text(
+            text = "Не удалось добавить город: источники данных перегружены. Попробуйте через пару минут",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun CityList(
+    cities: List<City>,
+    currentCityId: String?,
+    canDownload: Boolean,
+    onCitySelected: (City) -> Unit,
+    onDownload: (City) -> Unit,
+    onSearchWorld: (() -> Unit)?,
+) {
+    LazyColumn(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize()) {
         items(cities, key = { it.id }) { city ->
             val selected = city.id == currentCityId
             ListItem(
-                leadingContent = { RadioButton(selected = selected, onClick = null) },
+                leadingContent = if (city.available) {
+                    { RadioButton(selected = selected, onClick = null) }
+                } else {
+                    null
+                },
+                trailingContent = if (city.available) {
+                    null
+                } else {
+                    { Button(onClick = { onDownload(city) }, enabled = canDownload) { Text("Добавить") } }
+                },
                 supportingContent = { Text(city.country) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier.selectable(selected, role = Role.RadioButton) { onCitySelected(city) },
+                modifier = if (city.available) {
+                    Modifier.selectable(selected, role = Role.RadioButton) { onCitySelected(city) }
+                } else {
+                    Modifier
+                },
             ) {
                 Text(city.name)
             }
+        }
+        if (cities.isEmpty()) {
+            item { Text("Город не найден", Modifier.padding(24.dp)) }
+        }
+        if (onSearchWorld != null) {
+            item { FilledTonalButton(onClick = onSearchWorld) { Text("Искать среди всех городов мира") } }
         }
     }
 }

@@ -10,4 +10,6 @@ data class City(
     /** Центр города: начальное положение карты. */
     val lat: Double,
     val lon: Double,
+    /** false — найден в OpenStreetMap, но его места ещё не загружены на сервер. */
+    val available: Boolean = true,
 )

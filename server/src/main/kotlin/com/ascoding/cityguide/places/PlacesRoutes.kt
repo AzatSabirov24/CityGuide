@@ -24,8 +24,8 @@ fun Route.placesRoutes(places: PlacesRepository, cities: CitiesRepository) {
         }
 
         val rawCategory = params[ApiContract.PARAM_CATEGORY]
-        val category = rawCategory?.let(Category::fromApiName)
-        if (rawCategory != null && category == null) {
+        val categories = rawCategory?.split(',')?.map(Category::fromApiName)
+        if (categories != null && null in categories) {
             return@get call.respond(HttpStatusCode.BadRequest, "Unknown category: $rawCategory")
         }
 
@@ -58,7 +58,7 @@ fun Route.placesRoutes(places: PlacesRepository, cities: CitiesRepository) {
 
         val query = PlacesQuery(
             cityId = cityId,
-            category = category,
+            categories = categories?.filterNotNull(),
             text = text,
             bbox = bbox,
             near = near,

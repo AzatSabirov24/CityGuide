@@ -1,5 +1,7 @@
 package com.ascoding.cityguide.feature.places
 
+import com.ascoding.cityguide.model.Category
+import com.ascoding.cityguide.model.Place
 import com.ascoding.cityguide.model.cuisineNames
 
 /*
@@ -45,3 +47,68 @@ internal fun formatDistance(meters: Int): String {
     val hundreds = (meters + 50) / 100
     return "${hundreds / 10},${hundreds % 10} км"
 }
+
+/** Виды мест, которые точнее категории: ключи — теги OSM и виды из Overture. */
+private val kindTitles = mapOf(
+    "food_court" to "Фуд-корт",
+    "diner" to "Закусочная",
+    "coffee" to "Кофейня",
+    "coffee_shop" to "Кофейня",
+    "tea_room" to "Чайная",
+    "bubble_tea_shop" to "Бабл-ти",
+    "bakery" to "Пекарня",
+    "pastry" to "Кондитерская",
+    "confectionery" to "Кондитерская",
+    "dessert_shop" to "Десерты",
+    "ice_cream" to "Мороженое",
+    "ice_cream_shop" to "Мороженое",
+    "pub" to "Паб",
+    "lounge" to "Лаундж",
+    "nightclub" to "Ночной клуб",
+    "dance_club" to "Ночной клуб",
+    "museum" to "Музей",
+    "gallery" to "Галерея",
+    "art_gallery" to "Галерея",
+    "monument" to "Памятник",
+    "castle" to "Замок",
+    "viewpoint" to "Смотровая площадка",
+    "zoo" to "Зоопарк",
+    "aquarium" to "Аквариум",
+    "theme_park" to "Парк развлечений",
+    "place_of_worship" to "Храм или мечеть",
+    "atm" to "Банкомат",
+    "bureau_de_change" to "Обмен валюты",
+    "supermarket" to "Супермаркет",
+    "mall" to "Торговый центр",
+    "department_store" to "Универмаг",
+    "convenience" to "Магазин у дома",
+    "marketplace" to "Рынок",
+    "spa" to "Спа",
+    "hostel" to "Хостел",
+    "guest_house" to "Гостевой дом",
+    "clinic" to "Клиника",
+    "college" to "Колледж",
+)
+
+/** Что это за место: «Пекарня», «Ресторан». */
+internal val Place.kindTitle: String
+    get() = kindTitles[kind] ?: when (category) {
+        Category.FOOD -> "Ресторан"
+        Category.CAFE -> "Кафе"
+        Category.FAST_FOOD -> "Фастфуд"
+        Category.BAR -> "Бар"
+        Category.SIGHT -> "Интересное место"
+        Category.MASSAGE -> "Массаж"
+        Category.HOTEL -> "Отель"
+        Category.SHOP -> "Магазин"
+        Category.BANK -> "Банк"
+        Category.PARK -> "Парк"
+        Category.GYM -> "Фитнес"
+        Category.HOSPITAL -> "Больница"
+        Category.PHARMACY -> "Аптека"
+        Category.UNIVERSITY -> "Вуз"
+    }
+
+/** «Кафе · проспект Абая, 10» */
+internal val Place.summary: String
+    get() = listOfNotNull(kindTitle, address).joinToString(" · ")

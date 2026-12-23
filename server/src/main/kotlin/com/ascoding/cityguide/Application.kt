@@ -2,10 +2,14 @@ package com.ascoding.cityguide
 
 import com.ascoding.cityguide.api.ApiContract
 import com.ascoding.cityguide.cities.CitiesRepository
+import com.ascoding.cityguide.cities.CityDownloads
+import com.ascoding.cityguide.cities.CityFinder
+import com.ascoding.cityguide.cities.NominatimCityFinder
 import com.ascoding.cityguide.cities.PostgresCitiesRepository
 import com.ascoding.cityguide.cities.citiesRoutes
 import com.ascoding.cityguide.db.DatabaseConfig
 import com.ascoding.cityguide.db.DatabaseFactory
+import com.ascoding.cityguide.osm.CityImporter
 import com.ascoding.cityguide.places.PlacesRepository
 import com.ascoding.cityguide.places.PostgresPlacesRepository
 import com.ascoding.cityguide.places.placesRoutes
@@ -13,6 +17,9 @@ import com.ascoding.cityguide.routes.OsrmRouteService
 import com.ascoding.cityguide.routes.RouteService
 import com.ascoding.cityguide.routes.routeRoutes
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
@@ -29,8 +36,13 @@ fun main() {
     val placesRepository = PostgresPlacesRepository(database)
     val citiesRepository = PostgresCitiesRepository(database)
 
+    val cityFinder = NominatimCityFinder()
+    val importer = CityImporter(citiesRepository, placesRepository)
+    // Импорт не должен прерываться, когда клиент закрыл приложение, или падать из-за соседнего
+    val downloads = CityDownloads(CoroutineScope(SupervisorJob() + Dispatchers.IO)) { importer.add(it, cityFinder) }
+
     embeddedServer(Netty, port = ApiContract.SERVER_PORT, host = "0.0.0.0") {
-        module(placesRepository, citiesRepository, OsrmRouteService())
+        module(placesRepository, citiesRepository, OsrmRouteService(), cityFinder, downloads)
     }.start(wait = true)
 }
 
@@ -42,6 +54,8 @@ fun Application.module(
     placesRepository: PlacesRepository,
     citiesRepository: CitiesRepository,
     routeService: RouteService,
+    cityFinder: CityFinder,
+    downloads: CityDownloads,
 ) {
     install(ContentNegotiation) {
         // Подробности есть не у всех мест: пустые поля не отправляем
@@ -57,7 +71,7 @@ fun Application.module(
         get("/") {
             call.respondText("CityGuide API")
         }
-        citiesRoutes(citiesRepository)
+        citiesRoutes(citiesRepository, cityFinder, downloads)
         placesRoutes(placesRepository, citiesRepository)
         routeRoutes(routeService)
     }

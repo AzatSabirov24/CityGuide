@@ -5,7 +5,12 @@ plugins {
 kotlin {
     sourceSets {
         // Карта MapLibre
-        commonMain.dependencies { implementation(libs.maplibre.compose) }
+        commonMain.dependencies {
+            implementation(libs.maplibre.compose)
+            // Фото мест
+            implementation(libs.coil.compose)
+            implementation(libs.coil.networkKtor)
+        }
         commonTest.dependencies { implementation(libs.kotlinx.coroutinesTest) }
         androidMain.dependencies {
             // Запрос разрешения на геолокацию

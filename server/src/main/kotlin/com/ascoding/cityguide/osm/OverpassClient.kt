@@ -14,6 +14,7 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.net.SocketException
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import org.slf4j.LoggerFactory
@@ -59,7 +60,7 @@ class OverpassClient(
     }
 
     /**
-     * Публичный Overpass часто перегружен и отвечает 429/502/504.
+     * Публичный Overpass часто перегружен и отвечает 429/502/504, бывают и обрывы связи.
      * Повторяем с экспоненциальной задержкой: 15 с, 30 с, 60 с.
      */
     suspend fun query(overpassQl: String): OverpassResponse {
@@ -67,11 +68,15 @@ class OverpassClient(
         repeat(MAX_ATTEMPTS - 1) { attempt ->
             try {
                 return execute(overpassQl)
-            } catch (e: ResponseException) {
-                if (e.response.status.value !in RETRYABLE_STATUSES) throw e
+            } catch (e: Exception) {
+                val reason = when {
+                    e is ResponseException && e.response.status.value in RETRYABLE_STATUSES -> e.response.status
+                    e is SocketException -> "нет соединения"
+                    else -> throw e
+                }
                 log.warn(
-                    "Overpass ответил {}, попытка {} из {}, повтор через {}",
-                    e.response.status, attempt + 1, MAX_ATTEMPTS, delayBetweenAttempts,
+                    "Overpass: {}, попытка {} из {}, повтор через {}",
+                    reason, attempt + 1, MAX_ATTEMPTS, delayBetweenAttempts,
                 )
                 delay(delayBetweenAttempts)
                 delayBetweenAttempts *= 2

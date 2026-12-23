@@ -27,17 +27,21 @@ dependencies {
     implementation(libs.flyway.core)
     runtimeOnly(libs.flyway.postgresql)
     implementation(libs.hikari)
+    // Отличает мобильные номера от городских для WhatsApp и Telegram
+    implementation(libs.libphonenumber)
     runtimeOnly(libs.postgresql)
+    // Только для импорта: читает файлы Overture Maps
+    runtimeOnly(libs.duckdb)
     testImplementation(libs.ktor.serverTestHost)
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.kotlin.testJunit)
 }
 
-// Импорт мест из OpenStreetMap в базу: ./gradlew :server:importOsm
+// Импорт мест из OpenStreetMap и Overture Maps в базу: ./gradlew :server:importOsm
 // Города берутся из таблицы cities; IMPORT_CITY=bangkok — импорт одного города.
 tasks.register<JavaExec>("importOsm") {
     group = "application"
-    description = "Imports places from OpenStreetMap (Overpass API) into the database"
+    description = "Imports places from OpenStreetMap and Overture Maps into the database"
     classpath = sourceSets["main"].runtimeClasspath
     mainClass = "com.ascoding.cityguide.osm.ImportOsmKt"
 }
