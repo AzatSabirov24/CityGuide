@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -17,17 +16,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import com.ascoding.cityguide.feature.places.location.userBearing
 import com.ascoding.cityguide.model.BoundingBox as VisibleArea
 import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.GeoCircle
 import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
 import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -35,7 +30,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import org.maplibre.compose.camera.CameraFit
-import org.maplibre.compose.camera.CameraMoveReason
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.camera.CameraUpdate
 import org.maplibre.compose.expressions.dsl.asString
@@ -46,14 +40,9 @@ import org.maplibre.compose.expressions.dsl.format
 import org.maplibre.compose.expressions.dsl.not
 import org.maplibre.compose.expressions.dsl.span
 import org.maplibre.compose.expressions.dsl.textOffset
-import org.maplibre.compose.expressions.value.LineCap
-import org.maplibre.compose.expressions.value.LineJoin
 import org.maplibre.compose.expressions.value.SymbolAnchor
 import org.maplibre.compose.interaction.ClickResult
 import org.maplibre.compose.layers.CircleLayer
-import org.maplibre.compose.layers.LineLayer
-import org.maplibre.compose.layers.LocationIndicatorDefaults
-import org.maplibre.compose.layers.LocationIndicatorLayer
 import org.maplibre.compose.layers.SymbolLayer
 import org.maplibre.compose.location.LocationState
 import org.maplibre.compose.map.LocalMapState
@@ -66,18 +55,14 @@ import org.maplibre.compose.util.DpPadding
 import org.maplibre.spatialk.geojson.BoundingBox
 import org.maplibre.spatialk.geojson.Feature
 import org.maplibre.spatialk.geojson.FeatureCollection
-import org.maplibre.spatialk.geojson.LineString
 import org.maplibre.spatialk.geojson.Point
 import org.maplibre.spatialk.geojson.Position
-import org.maplibre.spatialk.units.Bearing
-import org.maplibre.spatialk.units.extensions.degrees
-import org.maplibre.spatialk.units.extensions.inDegrees
 
 /** Есть ли карта на платформе; если нет, экран показывает список. */
 internal expect val isMapSupported: Boolean
 
 /** Бесплатные векторные карты на данных OSM, без ключа API. */
-private const val MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
+internal const val MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
 
 /** Сервер стиля отдаёт только шрифты Noto Sans. */
 private val mapFont = listOf("Noto Sans Regular")
@@ -111,16 +96,8 @@ internal fun PlacesMap(
 ) {
     val scope = rememberCoroutineScope()
     val markerColor = MaterialTheme.colorScheme.primary
-    val selectedColor = MaterialTheme.colorScheme.error
     val placesData = remember(places) { points(places) }
-    val selectedData = remember(selected) { points(listOfNotNull(selected)) }
     val route = routeContent?.route
-    val remaining = routeContent?.remaining
-    val routeData = remember(remaining) {
-        // Линии нужны хотя бы две точки
-        val line = remaining?.points?.takeIf { it.size >= 2 }?.let { points -> LineString(points.map { it.toPosition() }) }
-        GeoJsonData.Features(FeatureCollection(listOfNotNull(line?.let { Feature(it, null) })))
-    }
     var mapHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
 
@@ -133,14 +110,7 @@ internal fun PlacesMap(
             cluster = true
             clusterMaxZoom = 14
         }
-        LineLayer(
-            id = "route",
-            source = rememberGeoJsonSource(routeData),
-            color = const(UserColor),
-            width = const(5.dp),
-            cap = const(LineCap.Round),
-            join = const(LineJoin.Round),
-        )
+        RouteLayer(routeContent?.remaining)
         CircleLayer(
             id = "clusters",
             source = source,
@@ -199,27 +169,8 @@ internal fun PlacesMap(
             textHaloColor = const(Color.White),
             textHaloWidth = const(1.dp),
         )
-        CircleLayer(
-            id = "selected",
-            source = rememberGeoJsonSource(selectedData),
-            color = const(selectedColor),
-            radius = const(10.dp),
-            strokeColor = const(Color.White),
-            strokeWidth = const(3.dp),
-        )
-        LocationIndicatorLayer(
-            id = "user",
-            location = location?.lastLocation?.position ?: userLocation?.toPosition(),
-            bearing = location?.userBearing,
-            accuracyRadius = location?.lastLocation?.horizontalAccuracy,
-            // Не настоящая погрешность, а луч, по которому направление видно издалека
-            bearingAccuracy = 30.degrees,
-            bearingAccuracyColor = const(UserColor.copy(alpha = 0.5f)),
-            accuracyRadiusColor = UserColor.copy(alpha = 0.12f),
-            accuracyRadiusBorderColor = UserColor.copy(alpha = 0.3f),
-            topImage = LocationIndicatorDefaults.topImage(color = UserColor),
-            bearingImage = LocationIndicatorDefaults.bearingImage(color = UserColor),
-        )
+        SelectedPlaceLayer(selected)
+        UserLayer(location, userLocation)
     }
 
     LaunchedEffect(mapState) {
@@ -285,31 +236,9 @@ internal fun PlacesMap(
             ),
         )
     }
-    val currentOnFollowStopped by rememberUpdatedState(onFollowStopped)
+    FollowUserEffect(mapState, location, following, onFollowStopped)
     var rotated by remember { mutableStateOf(false) }
-    LaunchedEffect(following) {
-        if (!following || location == null) return@LaunchedEffect
-        rotated = true
-        mapState.stopCameraMovement()
-        launch {
-            snapshotFlow { mapState.isCameraMoving && mapState.cameraMoveReason == CameraMoveReason.Gesture }.first { it }
-            currentOnFollowStopped()
-        }
-        // Масштаб задаём один раз, дальше только двигаем и поворачиваем
-        var zoom: Double? = FOLLOW_ZOOM
-        snapshotFlow { location.lastLocation?.position to location.userBearing }.collect { (position, bearing) ->
-            if (position == null) return@collect
-            try {
-                mapState.animateCamera(
-                    CameraUpdate(center = position, zoom = zoom, bearing = bearing?.let { (it - Bearing.North).inDegrees }),
-                )
-                zoom = null
-            } catch (_: CancellationException) {
-                // Анимацию прервал жест: слежение остановит код выше. А если отменили нас самих — выходим
-                currentCoroutineContext().ensureActive()
-            }
-        }
-    }
+    LaunchedEffect(following) { if (following) rotated = true }
     // Маршрут закрыли — возвращаем север наверх
     LaunchedEffect(route == null) {
         if (route == null && rotated) {
@@ -342,15 +271,13 @@ internal fun PlacesMap(
 
 /** Около 300 м, в градусах. */
 private const val RESULTS_MARGIN = 0.003
-private const val FOLLOW_ZOOM = 17.0
 private val AREA_DELAY = 300.milliseconds
 private const val ID = "id"
 private const val NAME = "name"
-private val UserColor = Color(0xFF1A73E8)
 
-private fun GeoPoint.toPosition() = Position(lon, lat)
+internal fun GeoPoint.toPosition() = Position(lon, lat)
 
-private fun points(places: List<Place>) = GeoJsonData.Features(
+internal fun points(places: List<Place>) = GeoJsonData.Features(
     FeatureCollection(
         places.map {
             Feature(

@@ -18,7 +18,7 @@ import com.ascoding.cityguide.model.GeoPoint
 private val permissions = arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
 
 @Composable
-internal actual fun rememberLocationRequester(onResult: (GeoPoint?) -> Unit): () -> Unit {
+actual fun rememberLocationRequester(onResult: (GeoPoint?) -> Unit): () -> Unit {
     val context = LocalContext.current.applicationContext
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (hasPermission(context)) fetchLocation(context, onResult) else onResult(null)

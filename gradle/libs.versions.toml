@@ -19,6 +19,7 @@ flyway = "13.15.0"
 hikari = "7.1.0"
 postgresql = "42.7.15"
 testcontainers = "2.0.5"
+wear-compose = "1.7.2"
 kotlin-wrappers = "2026.12.1"
 kotlinx-coroutines = "1.11.0"
 kotlinx-serialization = "1.11.0"
@@ -36,6 +37,7 @@ lifecycle-navigation3 = "2.11.0"
 [libraries]
 google-places = { module = "com.google.android.libraries.places:places", version.ref = "google-places" }
 androidx-fragment = { module = "androidx.fragment:fragment", version.ref = "fragment" }
+wear-composeMaterial3 = { module = "androidx.wear.compose:compose-material3", version.ref = "wear-compose" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-networkKtor = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil" }
 libphonenumber = { module = "com.googlecode.libphonenumber:libphonenumber", version.ref = "libphonenumber" }

@@ -9,7 +9,7 @@ import kotlin.js.js
 
 // Браузер отдаёт геолокацию только на https и localhost, иначе сразу вызывает onError.
 @Composable
-internal actual fun rememberLocationRequester(onResult: (GeoPoint?) -> Unit): () -> Unit = {
+actual fun rememberLocationRequester(onResult: (GeoPoint?) -> Unit): () -> Unit = {
     getCurrentPosition(
         onSuccess = { lat, lon -> onResult(GeoPoint(lat, lon)) },
         onError = { onResult(null) },

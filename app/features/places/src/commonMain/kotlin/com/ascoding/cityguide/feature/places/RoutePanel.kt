@@ -76,15 +76,7 @@ internal fun RoutePanel(
                     Text("Строим маршрут…")
                 }
                 is RouteContent.Success -> {
-                    val route = content.remaining
-                    Text(
-                        text = if (route.distanceMeters < ARRIVED_METERS) {
-                            "Вы на месте"
-                        } else {
-                            "${formatDuration(route.durationSeconds)} · ${formatDistance(route.distanceMeters)}"
-                        },
-                        style = MaterialTheme.typography.titleLarge,
-                    )
+                    Text(content.summary, style = MaterialTheme.typography.titleLarge)
                     if (state.mode == TravelMode.CAR) {
                         Text(
                             text = "Без учёта пробок",
@@ -105,6 +97,14 @@ internal fun RoutePanel(
         }
     }
 }
+
+/** «12 мин · 850 м» */
+val RouteContent.Success.summary: String
+    get() = if (remaining.distanceMeters < ARRIVED_METERS) {
+        "Вы на месте"
+    } else {
+        "${formatDuration(remaining.durationSeconds)} · ${formatDistance(remaining.distanceMeters)}"
+    }
 
 private const val ARRIVED_METERS = 30
 
