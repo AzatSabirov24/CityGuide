@@ -55,6 +55,7 @@ Server tests use Testcontainers, so Docker must be running.
 Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
 
 - Android app: `./gradlew :app:androidApp:assembleDebug`
+- Wear OS app: `./gradlew :app:wearApp:assembleDebug` (search and walking navigation only)
 - Desktop app:
   - Hot reload: `./gradlew :app:desktopApp:hotRun --auto`
   - Standard run: `./gradlew :app:desktopApp:run`

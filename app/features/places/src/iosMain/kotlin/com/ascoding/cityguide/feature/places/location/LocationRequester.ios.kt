@@ -18,7 +18,7 @@ import platform.Foundation.NSError
 import platform.darwin.NSObject
 
 @Composable
-internal actual fun rememberLocationRequester(onResult: (GeoPoint?) -> Unit): () -> Unit {
+actual fun rememberLocationRequester(onResult: (GeoPoint?) -> Unit): () -> Unit {
     val currentOnResult by rememberUpdatedState(onResult)
     // remember держит сильную ссылку: CLLocationManager хранит delegate слабо
     val locator = remember { Locator { currentOnResult(it) } }

@@ -8,4 +8,4 @@ import com.ascoding.cityguide.model.GeoPoint
  * В [onResult] приходит null, если пользователь отказал или местоположение определить не удалось.
  */
 @Composable
-internal expect fun rememberLocationRequester(onResult: (GeoPoint?) -> Unit): () -> Unit
+expect fun rememberLocationRequester(onResult: (GeoPoint?) -> Unit): () -> Unit

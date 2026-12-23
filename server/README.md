@@ -70,6 +70,9 @@
   ~/Library/Android/sdk/platform-tools/adb reverse tcp:8080 tcp:8080
   ```
 
+- **Часы Wear OS:** в эмуляторе настраивать нечего. Для настоящих включите на часах отладку по Wi-Fi, подключите их
+  в Android Studio (Device Manager → Pair Devices Using Wi-Fi) и пробросьте порт так же, указав часы:
+  `adb -s <часы> reverse tcp:8080 tcp:8080`. Имя часов покажет `adb devices`.
 - **Настоящий iPhone** пока не поддерживается: приложение ищет сервер на `localhost`, то есть на самом телефоне.
 
 ## Что перезапускать после изменений

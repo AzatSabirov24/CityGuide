@@ -31,7 +31,7 @@ internal fun formatCuisine(value: String): String =
         .replaceFirstChar(Char::uppercase)
 
 /** Округляем вверх: лучше прийти раньше. */
-internal fun formatDuration(seconds: Int): String {
+fun formatDuration(seconds: Int): String {
     val minutes = ((seconds + 59) / 60).coerceAtLeast(1)
     val hours = minutes / 60
     return when {
@@ -41,7 +41,7 @@ internal fun formatDuration(seconds: Int): String {
     }
 }
 
-internal fun formatDistance(meters: Int): String {
+fun formatDistance(meters: Int): String {
     val tens = (meters + 5) / 10 * 10
     if (tens < 1000) return "$tens м"
     val hundreds = (meters + 50) / 100
@@ -115,5 +115,5 @@ internal val Place.kindTitle: String
     }
 
 /** «Кафе · проспект Абая, 10» */
-internal val Place.summary: String
+val Place.summary: String
     get() = listOfNotNull(kindTitle, address).joinToString(" · ")
