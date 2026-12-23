@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
@@ -28,6 +29,7 @@ import com.ascoding.cityguide.model.TravelMode
 @Composable
 internal fun RoutePanel(
     state: RouteUiState,
+    onStart: () -> Unit,
     onModeSelected: (TravelMode) -> Unit,
     onRetry: () -> Unit,
     onClose: () -> Unit,
@@ -41,7 +43,8 @@ internal fun RoutePanel(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(
+            // В пути карта важнее: оставляем только время и расстояние
+            if (!state.following) Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
             ) {
@@ -67,9 +70,13 @@ internal fun RoutePanel(
                     Text("Строим маршрут…")
                 }
                 is RouteContent.Success -> {
-                    val route = content.route
+                    val route = content.remaining
                     Text(
-                        text = "${formatDuration(route.durationSeconds)} · ${formatDistance(route.distanceMeters)}",
+                        text = if (route.distanceMeters < ARRIVED_METERS) {
+                            "Вы на месте"
+                        } else {
+                            "${formatDuration(route.durationSeconds)} · ${formatDistance(route.distanceMeters)}"
+                        },
                         style = MaterialTheme.typography.titleLarge,
                     )
                     if (state.mode == TravelMode.CAR) {
@@ -91,10 +98,15 @@ internal fun RoutePanel(
                 }
                 if (state.content is RouteContent.Error) TextButton(onClick = onRetry) { Text("Повторить") }
                 TextButton(onClick = onClose) { Text("Закрыть") }
+                if (state.content is RouteContent.Success && !state.following) {
+                    Button(onClick = onStart) { Text("В путь") }
+                }
             }
         }
     }
 }
+
+private const val ARRIVED_METERS = 30
 
 private val TravelMode.title: String
     get() = when (this) {

@@ -101,4 +101,57 @@ class RouteViewModelTest {
         advanceUntilIdle()
         assertNull(vm.state.value)
     }
+
+    @Test
+    fun movingUpdatesOnlyRemainingPart() = runTest(dispatcher) {
+        vm.onMove(here)
+        assertNull(vm.state.value)
+
+        vm.onRouteClick(cafe)
+        vm.onLocation(here)
+        advanceUntilIdle()
+        val before = assertIs<RouteContent.Success>(vm.state.value?.content)
+        vm.onMove(GeoPoint(43.245, 76.955))
+
+        val after = assertIs<RouteContent.Success>(vm.state.value?.content)
+        assertEquals(before.route, after.route)
+        assertEquals(30, after.remaining.durationSeconds)
+        assertEquals(1, requests.size)
+    }
+
+    private val aside = GeoPoint(43.24, 76.96)
+
+    @Test
+    fun leavingRouteRebuildsItOnce() = runTest(dispatcher) {
+        vm.onRouteClick(cafe)
+        vm.onLocation(here)
+        advanceUntilIdle()
+        vm.onFollowingChanged(true)
+
+        // Один скачок GPS маршрут не меняет
+        vm.onMove(aside)
+        vm.onMove(here)
+        repeat(2) { vm.onMove(aside) }
+        advanceUntilIdle()
+        assertEquals(1, requests.size)
+
+        // Пока идёт запрос и пауза после него, новых запросов нет, а старый маршрут виден
+        repeat(5) { vm.onMove(aside) }
+        assertIs<RouteContent.Success>(vm.state.value?.content)
+        advanceUntilIdle()
+        assertEquals(2, requests.size)
+        val content = assertIs<RouteContent.Success>(vm.state.value?.content)
+        assertEquals(aside, content.route.points.first())
+        assertEquals(true, vm.state.value?.following)
+    }
+
+    @Test
+    fun routeIsNotRebuiltWhileOnlyViewed() = runTest(dispatcher) {
+        vm.onRouteClick(cafe)
+        vm.onLocation(here)
+        advanceUntilIdle()
+        repeat(5) { vm.onMove(aside) }
+        advanceUntilIdle()
+        assertEquals(1, requests.size)
+    }
 }

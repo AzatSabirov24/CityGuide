@@ -61,6 +61,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -70,6 +71,7 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -87,6 +89,14 @@ import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
 import com.ascoding.cityguide.model.TravelMode
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.flow.filterNotNull
+import org.maplibre.compose.location.HeadingRequest
+import org.maplibre.compose.location.LocationRequest
+import org.maplibre.compose.location.LocationState
+import org.maplibre.compose.location.rememberDefaultHeadingProvider
+import org.maplibre.compose.location.rememberLocationState
+import org.maplibre.spatialk.units.extensions.meters
 
 /** Точка входа экрана: подписывается на состояние ViewModel. */
 @Composable
@@ -101,6 +111,22 @@ internal fun PlacesRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val route by routeViewModel.state.collectAsStateWithLifecycle()
+    // Работает, только пока карта на экране: в фоне геолокация не нужна
+    val location = if (isMapSupported) {
+        rememberLocationState(
+            // Без минимального сдвига: иначе после остановки осталась бы прежняя скорость
+            request = LocationRequest { minimumDistance = 0.meters },
+            headingProvider = rememberDefaultHeadingProvider(),
+            headingRequest = HeadingRequest { minimumInterval = 200.milliseconds },
+        )
+    } else {
+        null
+    }
+    LaunchedEffect(location) {
+        snapshotFlow { location?.lastLocation?.position }.filterNotNull().collect {
+            routeViewModel.onMove(GeoPoint(lat = it.latitude, lon = it.longitude))
+        }
+    }
     val requestLocation = rememberLocationRequester(viewModel::onLocationResult)
     val requestUserLocation = rememberLocationRequester {
         viewModel.onUserLocation(it)
@@ -129,9 +155,11 @@ internal fun PlacesRoute(
         city = city,
         state = state,
         route = route,
+        location = location,
         onBuildRoute = buildRoute,
         onTravelModeSelected = routeViewModel::onModeSelected,
         onCloseRoute = routeViewModel::onClose,
+        onFollowingChanged = routeViewModel::onFollowingChanged,
         onFilterSelected = viewModel::onFilterSelected,
         onSearch = viewModel::onSearch,
         onSearchClear = viewModel::onSearchClear,
@@ -160,9 +188,12 @@ fun PlacesScreen(
     city: City,
     state: PlacesUiState,
     route: RouteUiState?,
+    /** Живое местоположение и направление; null там, где карты нет. */
+    location: LocationState?,
     onBuildRoute: (Place) -> Unit,
     onTravelModeSelected: (TravelMode) -> Unit,
     onCloseRoute: () -> Unit,
+    onFollowingChanged: (Boolean) -> Unit,
     onFilterSelected: (PlaceFilter) -> Unit,
     onSearch: (String) -> Unit,
     onSearchClear: () -> Unit,
@@ -199,7 +230,7 @@ fun PlacesScreen(
         if (isMapSupported) {
             // Карта занимает весь экран, отступы нужны только тому, что лежит поверх неё
             MapWithList(
-                city, state, route, padding, controls, onBuildRoute, onTravelModeSelected, onCloseRoute,
+                city, state, route, location, padding, controls, onBuildRoute, onTravelModeSelected, onCloseRoute, onFollowingChanged,
                 onMyLocationClick, onFocused, onResultsShown, onAreaVisible, onRetry, onOpenDetails,
             )
         } else {
@@ -288,11 +319,13 @@ private fun MapWithList(
     city: City,
     state: PlacesUiState,
     route: RouteUiState?,
+    location: LocationState?,
     padding: PaddingValues,
     topControls: @Composable (Modifier) -> Unit,
     onBuildRoute: (Place) -> Unit,
     onTravelModeSelected: (TravelMode) -> Unit,
     onCloseRoute: () -> Unit,
+    onFollowingChanged: (Boolean) -> Unit,
     onMyLocationClick: () -> Unit,
     onFocused: (GeoPoint) -> Unit,
     onResultsShown: () -> Unit,
@@ -319,8 +352,10 @@ private fun MapWithList(
         end = padding.calculateEndPadding(direction),
     )
     var controlsHeight by remember { mutableStateOf(0.dp) }
+    val following = route?.following == true
 
-    Box(Modifier.fillMaxSize()) {
+    // В пути экран не гаснет: иначе карта остановится
+    Box(Modifier.fillMaxSize().then(if (following) Modifier.keepScreenOn() else Modifier)) {
         PlacesMap(
             city = city,
             places = places,
@@ -328,6 +363,9 @@ private fun MapWithList(
             radiusKm = state.radiusKm,
             radiusCenter = state.radiusCenter,
             userLocation = state.userLocation,
+            location = location,
+            following = following,
+            onFollowStopped = { onFollowingChanged(false) },
             focusTarget = state.focusTarget,
             onFocused = onFocused,
             showResults = state.showResults,
@@ -339,7 +377,7 @@ private fun MapWithList(
                 end = padding.calculateEndPadding(direction),
                 bottom = padding.calculateBottomPadding(),
             ),
-            route = (route?.content as? RouteContent.Success)?.route,
+            routeContent = route?.content as? RouteContent.Success,
             onPlaceClick = {
                 selectedId = it
                 onCloseRoute()
@@ -373,6 +411,7 @@ private fun MapWithList(
             if (route != null) {
                 RoutePanel(
                     state = route,
+                    onStart = { onFollowingChanged(true) },
                     onModeSelected = onTravelModeSelected,
                     onRetry = { onBuildRoute(route.place) },
                     onClose = onCloseRoute,
