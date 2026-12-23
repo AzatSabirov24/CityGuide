@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		A1C0DE0000000000000000B1 /* GooglePlacesSwift in Frameworks */ = {isa = PBXBuildFile; productRef = A1C0DE0000000000000000D1 /* GooglePlacesSwift */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		9F5885EEFE41CA3544CBDBD5 /* CityGuide.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CityGuide.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -41,6 +45,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1C0DE0000000000000000B1 /* GooglePlacesSwift in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -75,6 +80,7 @@
 				91506AFBDAF3807B441A4773 /* Sources */,
 				6C2373AE41C854E182FDD605 /* Frameworks */,
 				7DA7120737BD6500FC2EAE51 /* Resources */,
+				A1C0DE0000000000000000E1 /* Google Places Key */,
 			);
 			buildRules = (
 			);
@@ -85,6 +91,7 @@
 			);
 			name = iosApp;
 			packageProductDependencies = (
+				A1C0DE0000000000000000D1 /* GooglePlacesSwift */,
 			);
 			productName = iosApp;
 			productReference = 9F5885EEFE41CA3544CBDBD5 /* CityGuide.app */;
@@ -114,6 +121,9 @@
 			);
 			mainGroup = EAE1BE123223E6A86D040D6E;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A1C0DE0000000000000000C1 /* XCRemoteSwiftPackageReference "ios-places-sdk" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = DBE527B5535F9F9E65C908E3 /* Products */;
 			projectDirPath = "";
@@ -153,6 +163,22 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "if [ \"YES\" = \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" ]; then\n  echo \"Skipping Gradle build task invocation due to OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED environment variable set to \\\"YES\\\"\"\n  exit 0\nfi\ncd \"$SRCROOT/../..\"\n./gradlew :app:shared:embedAndSignAppleFrameworkForXcode\n";
+		};
+		A1C0DE0000000000000000E1 /* Google Places Key */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Google Places Key";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Ключ лежит в local.properties, его нет в git. Без него приложение работает, но без карточек Google\nkey=$(sed -n 's/^GOOGLE_PLACES_KEY=//p' \"$SRCROOT/../../local.properties\" 2>/dev/null)\nplutil -replace GOOGLE_PLACES_KEY -string \"$key\" \"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -368,6 +394,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A1C0DE0000000000000000C1 /* XCRemoteSwiftPackageReference "ios-places-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googlemaps/ios-places-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 10.15.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A1C0DE0000000000000000D1 /* GooglePlacesSwift */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1C0DE0000000000000000C1 /* XCRemoteSwiftPackageReference "ios-places-sdk" */;
+			productName = GooglePlacesSwift;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 21A915EC8CB4215787B2C6D8 /* Project object */;
 }

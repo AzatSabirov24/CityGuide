@@ -9,10 +9,12 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.client.statement.bodyAsText
+import kotlin.coroutines.cancellation.CancellationException
 
 interface PlacesRepository {
     /**
-     * [text] ищет по названию, виду места и кухне.
+     * [text] ищет по названию, виду места, кухне и адресу.
      * Если мест больше [LIMIT], вернутся не все: равномерная выборка по карте.
      */
     suspend fun getPlaces(
@@ -22,6 +24,9 @@ interface PlacesRepository {
         near: GeoCircle?,
         area: BoundingBox? = null,
     ): List<Place>
+
+    /** ID места в Google для карточки с рейтингом и фото; null, если его там нет или сервер не ответил. */
+    suspend fun findGoogleId(place: Place): String? = null
 
     companion object {
         /** Больше на карте не разглядеть, а ответ и так около 400 КБ. */
@@ -50,4 +55,14 @@ internal class RemotePlacesRepository(
             area?.let { parameter(ApiContract.PARAM_BBOX, it.toQueryValue()) }
             near?.let { parameter(ApiContract.PARAM_NEAR, it.toQueryValue()) }
         }.body()
+
+    override suspend fun findGoogleId(place: Place): String? = try {
+        client.get(ApiContract.GOOGLE_PLACE_PATH) { parameter(ApiContract.PARAM_ID, place.id) }
+            .bodyAsText().ifEmpty { null }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Карточка — дополнение: без неё показываем свои данные
+        null
+    }
 }

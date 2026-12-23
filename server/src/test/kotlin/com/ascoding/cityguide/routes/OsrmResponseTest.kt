@@ -28,4 +28,14 @@ class OsrmResponseTest {
         assertNull(parse("""{"code":"NoRoute","message":"Impossible route"}"""))
         assertFails { parse("""{"code":"InvalidValue"}""") }
     }
+
+    @Test
+    fun `point moved far to the nearest road is outside the map`() {
+        fun isOnMap(meters: Double) = json.decodeFromString<OsrmResponse>(
+            """{"code":"Ok","waypoints":[{"distance":3.2},{"distance":$meters}]}""",
+        ).isOnMap
+
+        assertEquals(true, isOnMap(40.0))
+        assertEquals(false, isOnMap(4_900_000.0))
+    }
 }

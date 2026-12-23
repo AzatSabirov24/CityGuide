@@ -2,26 +2,10 @@ package com.ascoding.cityguide.cities
 
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.City
-import io.ktor.client.HttpClient
-import io.ktor.client.call.body
-import io.ktor.client.engine.java.Java
-import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.plugins.defaultRequest
-import io.ktor.client.request.get
-import io.ktor.client.request.parameter
-import io.ktor.http.HttpHeaders
-import io.ktor.serialization.kotlinx.json.json
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /** Город из OpenStreetMap со всем, что нужно для импорта. */
 data class FoundCity(
@@ -39,47 +23,18 @@ interface CityFinder {
     suspend fun find(id: String): FoundCity?
 }
 
-/**
- * Поиск городов всего мира в Nominatim, публичном сервисе OpenStreetMap.
- * Его правила: не чаще раза в секунду и никаких подсказок при наборе текста,
- * поэтому клиент ищет только по кнопке.
- *
- * ponytail: одна очередь на всех подходит для разработки; для публичного запуска нужен свой Nominatim.
- */
-class NominatimCityFinder : CityFinder {
-
-    private val client = HttpClient(Java) {
-        install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
-        install(HttpTimeout) { requestTimeoutMillis = 15.seconds.inWholeMilliseconds }
-        defaultRequest { headers.append(HttpHeaders.UserAgent, "CityGuide-pet-project/0.1") }
-        expectSuccess = true
-    }
-
-    private val mutex = Mutex()
-    private var nextRequestAt = TimeSource.Monotonic.markNow()
+/** Поиск городов всего мира. */
+class NominatimCityFinder(private val nominatim: NominatimClient) : CityFinder {
 
     override suspend fun search(query: String): List<FoundCity> =
-        request("search", "q" to query, "featureType" to "city", "limit" to "10")
+        nominatim.request("search", "q" to query, "featureType" to "city", "limit" to "10").mapNotNull { it.toCity() }
 
-    override suspend fun find(id: String): FoundCity? = request("lookup", "osm_ids" to id).firstOrNull()
-
-    private suspend fun request(path: String, vararg params: Pair<String, String>): List<FoundCity> {
-        mutex.withLock {
-            delay(-nextRequestAt.elapsedNow())
-            nextRequestAt = TimeSource.Monotonic.markNow() + 1.seconds
-        }
-        return client.get("https://nominatim.openstreetmap.org/$path") {
-            params.forEach { (name, value) -> parameter(name, value) }
-            parameter("format", "jsonv2")
-            parameter("accept-language", "ru")
-            parameter("namedetails", 1)
-            parameter("addressdetails", 1)
-        }.body<List<NominatimPlace>>().mapNotNull { it.toCity() }
-    }
+    override suspend fun find(id: String): FoundCity? =
+        nominatim.request("lookup", "osm_ids" to id).firstNotNullOfOrNull { it.toCity() }
 }
 
 /** province и state — для городов-регионов вроде Токио. */
-private val cityTypes = setOf("city", "town", "municipality", "province", "state", "village")
+internal val cityTypes = setOf("city", "town", "municipality", "province", "state", "village")
 
 /** Токио в OSM — это префектура с островами за тысячу километров: берём только окрестности центра. */
 private const val MAX_KM_FROM_CENTER = 25.0
@@ -90,6 +45,7 @@ internal data class NominatimPlace(
     @SerialName("osm_type") val osmType: String,
     @SerialName("osm_id") val osmId: Long,
     val category: String,
+    val type: String,
     val addresstype: String,
     val name: String,
     val lat: Double,

@@ -23,5 +23,16 @@ services:
       timeout: 5s
       retries: 10
 
+  # Пешие маршруты, которые переходят дороги по переходам. Карту сначала готовит routing/build.sh.
+  # Не запущен — сервер берёт маршруты у публичного OSRM.
+  routing:
+    image: ghcr.io/project-osrm/osrm-backend:v6.0.0
+    container_name: cityguide-routing
+    command: osrm-routed --algorithm mld /data/city.osrm
+    ports:
+      - "127.0.0.1:${ROUTING_PORT:-5001}:5000"
+    volumes:
+      - ./routing/data:/data:ro
+
 volumes:
   db-data:

@@ -16,7 +16,8 @@ argument-hint: "[up | down | status | import [город] | restart]"
    Если не отвечает — `open -a Docker`, затем жди до ~90 с:
    `for i in $(seq 1 45); do docker info >/dev/null 2>&1 && break; sleep 2; done`.
    Не поднялся — сообщи пользователю и остановись.
-2. **База.** `docker compose up -d --wait` (ждёт healthcheck контейнера `cityguide-db`).
+2. **База и маршруты.** Если нет `routing/data/city.osrm.properties`, сначала `routing/build.sh` (около минуты).
+   Затем `docker compose up -d --wait` (ждёт healthcheck контейнера `cityguide-db`; `cityguide-routing` — пешие маршруты).
 3. **Данные.** Проверь, есть ли города в БД:
    `docker exec cityguide-db psql -U cityguide -d cityguide -tAc "select count(*) from cities"`.
    Если таблицы нет или 0 строк — это свежая база: сначала нужен запуск сервера/миграций.

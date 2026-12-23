@@ -57,7 +57,11 @@ enum class Category {
     PHARMACY,
 
     @SerialName("university")
-    UNIVERSITY;
+    UNIVERSITY,
+
+    /** Дома, улицы и районы: в базе их нет, они приходят только из поиска. */
+    @SerialName("address")
+    ADDRESS;
 
     /** Значение из [SerialName]: единый источник имени для JSON и URL. */
     val apiName: String

@@ -43,6 +43,8 @@ data class PlacesQuery(
 interface PlacesRepository {
     suspend fun getPlaces(query: PlacesQuery): List<Place>
 
+    suspend fun findPlace(id: String): Place?
+
     /**
      * Синхронизация мест одного города с источником: добавляет новые, обновляет
      * изменившиеся и удаляет те, которых больше нет в выгрузке. Места других
@@ -86,6 +88,11 @@ class PostgresPlacesRepository(
                 .mapNotNull { it.toPlace() }
                 .let { places -> if (query.near == null) places.sortedWith(byName) else places }
         }
+
+    // Одно место бывает в двух соседних городах, но данные у него одинаковые
+    override suspend fun findPlace(id: String): Place? = suspendTransaction(database) {
+        PlacesTable.selectAll().where { PlacesTable.id eq id }.limit(1).firstOrNull()?.toPlace()
+    }
 
     override suspend fun replaceCityPlaces(cityId: String, places: List<Place>): Int =
         suspendTransaction(database) {

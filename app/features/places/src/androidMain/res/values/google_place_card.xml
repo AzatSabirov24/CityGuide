@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Приложение всегда светлое, а тема Google следует за телефоном: задаём цвета явно -->
+    <style name="GooglePlaceCard" parent="PlacesMaterialTheme">
+        <item name="placesColorSurface">#FEF7FF</item>
+        <item name="placesColorOnSurface">#1D1B20</item>
+        <item name="placesColorOnSurfaceVariant">#49454F</item>
+        <item name="placesColorPrimary">#6750A4</item>
+        <item name="colorAccent">#6750A4</item>
+        <item name="placesColorPrimaryContainer">#EADDFF</item>
+        <item name="placesColorOnPrimaryContainer">#21005D</item>
+        <item name="placesColorSecondaryContainer">#E8DEF8</item>
+        <item name="placesColorOnSecondaryContainer">#1D192B</item>
+        <item name="placesColorOutlineDecorative">#CAC4D0</item>
+    </style>
+</resources>
