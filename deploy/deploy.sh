@@ -1,0 +1,44 @@
+#!/bin/sh
+# Выкладывает бэкенд на сервер: собирает jar, копирует файлы и перезапускает контейнеры.
+#   deploy/deploy.sh            — после правок в server/ или core/
+#   deploy/deploy.sh --routing  — ещё и карту маршрутов (после routing/build.sh)
+# Сервер берётся из DEPLOY_HOST=root@IP или из такой же строки в local.properties.
+set -eu
+cd "$(dirname "$0")/.."
+
+HOST=${DEPLOY_HOST:-$(sed -n 's/^DEPLOY_HOST=//p' local.properties 2>/dev/null | tr -d '[:space:]')}
+[ -n "$HOST" ] || { echo "Укажите сервер: DEPLOY_HOST=root@IP в local.properties или в окружении" >&2; exit 1; }
+DIR=/opt/cityguide
+
+ssh "$HOST" "test -f $DIR/.env" || {
+  echo "На сервере нет $DIR/.env: создайте его по образцу deploy/env.example" >&2
+  exit 1
+}
+
+echo "Собираем сервер..."
+./gradlew -q :server:buildFatJar
+rsync -az deploy/Dockerfile deploy/docker-compose.yml deploy/Caddyfile "$HOST:$DIR/"
+rsync -az server/build/libs/server-all.jar "$HOST:$DIR/server.jar"
+
+ROUTING=${1:-}
+if [ "$ROUTING" != "--routing" ] && ! ssh "$HOST" "test -f $DIR/routing/city.osrm.properties"; then
+  ROUTING=--routing # первая выкладка: карты на сервере ещё нет
+fi
+if [ "$ROUTING" = "--routing" ]; then
+  [ -f routing/data/city.osrm.properties ] || { echo "Нет карты маршрутов: сначала routing/build.sh" >&2; exit 1; }
+  echo "Копируем карту маршрутов..."
+  # Исходные дороги (city.osm) серверу не нужны
+  rsync -az --delete --exclude 'city.osm*' routing/data/ "$HOST:$DIR/routing/"
+fi
+
+echo "Перезапускаем контейнеры..."
+ssh "$HOST" "cd $DIR && docker compose up -d --build --remove-orphans"
+[ "$ROUTING" = "--routing" ] && ssh "$HOST" "cd $DIR && docker compose restart routing"
+
+# Сервер отвечает изнутри Docker-сети, значит запустился; HTTPS проверяем отдельно
+ssh "$HOST" "cd $DIR && for i in \$(seq 1 60); do
+  docker compose exec -T caddy wget -qO- http://server:8080/ >/dev/null 2>&1 && exit 0; sleep 2
+done; docker compose logs --tail 40 server; exit 1"
+DOMAIN=$(ssh "$HOST" "sed -n 's/^DOMAIN=//p' $DIR/.env" | tr -d '[:space:]')
+echo "Готово: https://$DOMAIN"
+curl -fsS -m 30 "https://$DOMAIN/" && echo || echo "HTTPS пока не отвечает: проверьте DNS домена и docker compose logs caddy" >&2

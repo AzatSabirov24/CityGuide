@@ -13,6 +13,10 @@ import kotlinx.serialization.json.Json
  */
 internal expect val serverHost: String
 
+/** Облачный сервер из SERVER_URL, иначе сервер на машине разработчика. */
+internal val serverUrl: String =
+    CONFIGURED_SERVER_URL.ifEmpty { "http://$serverHost:${ApiContract.SERVER_PORT}" }
+
 /**
  * Движок (OkHttp, Darwin, Js) не указан явно: Ktor берёт тот,
  * что подключён в зависимостях соответствующего source set.
@@ -23,6 +27,6 @@ fun createHttpClient(): HttpClient = HttpClient {
         json(Json { ignoreUnknownKeys = true })
     }
     defaultRequest {
-        url("http://$serverHost:${ApiContract.SERVER_PORT}")
+        url(serverUrl)
     }
 }
