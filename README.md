@@ -27,6 +27,8 @@ This is a Kotlin Multiplatform project targeting Android, iOS, Web, Desktop (JVM
 ### Local backend
 
 Step-by-step guide with troubleshooting (in Russian): [server/README.md](./server/README.md).
+Deploying the backend to a Hetzner server (in Russian): [deploy/README.md](./deploy/README.md).
+The apps use `SERVER_URL` from `local.properties` when it is set, otherwise the local server.
 
 The server needs PostgreSQL + PostGIS, which runs in Docker:
 
