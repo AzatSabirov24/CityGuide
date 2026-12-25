@@ -24,6 +24,8 @@ kotlin {
             implementation(project(":app:shared"))
 
             implementation(libs.compose.ui)
+            // Кнопка «Назад» браузера
+            implementation(libs.navigation3.ui)
         }
     }
 }
