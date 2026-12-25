@@ -5,8 +5,6 @@ import com.ascoding.cityguide.feature.places.data.SavedPlaces
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
-import com.ascoding.cityguide.model.GeoCircle
-import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +33,7 @@ class SavedPlacesTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun place(id: String, lat: Double = 43.24) = Place(id, "Место $id", Category.ADDRESS, lat, 76.89)
+    private fun place(id: String) = Place(id, "Место $id", Category.ADDRESS, 43.24, 76.89)
 
     private fun SavedPlaces.ids(cityId: String) = places(cityId).value.map { it.id }
 
@@ -43,7 +41,7 @@ class SavedPlacesTest {
         City("almaty", "Алматы", "Казахстан", 43.2389, 76.8897),
         object : PlacesRepository {
             override suspend fun getPlaces(
-                cityId: String, categories: List<Category>?, text: String?, near: GeoCircle?, area: BoundingBox?,
+                cityId: String, categories: List<Category>?, text: String?, area: BoundingBox?,
             ) = found.toList()
         },
         favorites,
@@ -90,23 +88,18 @@ class SavedPlacesTest {
     }
 
     @Test
-    fun favoritesFilterFollowsChangesAndRadius() = runTest(dispatcher) {
+    fun favoritesFilterFollowsChanges() = runTest(dispatcher) {
         val vm = viewModel()
         fun shown() = (vm.state.value.content as PlacesContent.Success).places.map { it.id }
 
-        vm.onFavoriteToggle(place("near"))
-        vm.onFavoriteToggle(place("far", lat = 43.40))
+        vm.onFavoriteToggle(place("1"))
+        vm.onFavoriteToggle(place("2"))
         vm.onFilterSelected(PlaceFilter.FAVORITES)
         advanceUntilIdle()
-        assertEquals(listOf("far", "near"), shown())
+        assertEquals(listOf("2", "1"), shown())
 
-        vm.onRadiusSelected(1)
-        vm.onLocationResult(GeoPoint(43.2389, 76.8897))
+        vm.onFavoriteToggle(place("2"))
         advanceUntilIdle()
-        assertEquals(listOf("near"), shown())
-
-        vm.onFavoriteToggle(place("near"))
-        advanceUntilIdle()
-        assertEquals(emptyList(), shown())
+        assertEquals(listOf("1"), shown())
     }
 }

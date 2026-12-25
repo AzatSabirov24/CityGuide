@@ -13,7 +13,7 @@ This is a Kotlin Multiplatform project targeting Android, iOS, Web, Desktop (JVM
     folder is the appropriate location.
 
 * [/app/core/network](./app/core/network/src) — the Ktor HTTP client and the per-platform server address.
-* [/app/features](./app/features) — feature modules (`cities`, `places`): screen, ViewModel, repository
+* [/app/features](./app/features) — feature modules (`cities`, `places`, `translator`): screen, ViewModel, repository
   and a Navigation 3 entry. Features don't depend on each other; `:app:shared` wires them together
   in `NavDisplay`.
 * [/build-logic](./build-logic) — convention plugins (`cityguide.kmp.library`, `cityguide.kmp.compose`,
@@ -50,6 +50,8 @@ Walking routes come from our own OSRM (`routing/`), which crosses big roads only
 Ratings, photos and reviews are shown by the Google Places UI Kit card. It needs `GOOGLE_PLACES_KEY` in
 `local.properties`; without the key the apps show only our own data. The website needs its own
 `GOOGLE_WEB_KEY`: visitors can see it, so restrict it to the site address, Maps JavaScript API and Places UI Kit.
+
+The translator uses Google Cloud Translation through our server and needs `GOOGLE_TRANSLATE_KEY` in `local.properties`.
 
 Server tests use Testcontainers, so Docker must be running.
 

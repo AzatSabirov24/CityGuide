@@ -1,5 +1,6 @@
 package com.ascoding.cityguide.feature.places
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -19,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.ascoding.cityguide.model.BoundingBox as VisibleArea
 import com.ascoding.cityguide.model.City
-import com.ascoding.cityguide.model.GeoCircle
 import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
 import kotlin.time.Duration.Companion.milliseconds
@@ -65,10 +65,22 @@ import org.maplibre.spatialk.geojson.Position
 internal expect val isMapSupported: Boolean
 
 /** Бесплатные векторные карты на данных OSM, без ключа API. */
-internal const val MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
+internal enum class MapStyle(
+    name: String,
+    /** Слои зданий. Только те, что есть в стиле: из-за лишнего браузер не нашёл бы ни одного здания. */
+    val buildingLayers: Set<String>,
+    /** Маршрут и точка пользователя. */
+    val userColor: Color,
+) {
+    /** Здания плоские издалека и объёмные вблизи. */
+    LIGHT("liberty", setOf("building", "building-3d"), Color(0xFF1A73E8)),
 
-/** Слои зданий в [MAP_STYLE]: плоские издалека и объёмные вблизи. */
-private val buildingLayers = setOf("building", "building-3d")
+    /** Не «dark»: там названия улиц почти не видны. */
+    DARK("fiord", setOf("building"), Color(0xFF8AB4F8)),
+    ;
+
+    val base: BaseStyle = BaseStyle.Uri("https://tiles.openfreemap.org/styles/$name")
+}
 
 /** Сервер стиля отдаёт только шрифты Noto Sans. */
 private val mapFont = listOf("Noto Sans Regular")
@@ -78,8 +90,6 @@ internal fun PlacesMap(
     city: City,
     places: List<Place>,
     selected: Place?,
-    radiusKm: Int?,
-    radiusCenter: RadiusCenter?,
     /** Показываем, пока [location] ещё ничего не прислал. */
     userLocation: GeoPoint?,
     location: LocationState?,
@@ -104,14 +114,15 @@ internal fun PlacesMap(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val markerColor = MaterialTheme.colorScheme.primary
+    val style = if (isSystemInDarkTheme()) MapStyle.DARK else MapStyle.LIGHT
+    val colors = MaterialTheme.colorScheme
     val placesData = remember(places) { points(places) }
     val route = routeContent?.route
     var mapHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
 
     val mapState = rememberMapState(
-        baseStyle = BaseStyle.Uri(MAP_STYLE),
+        baseStyle = style.base,
         initialCameraPosition = CameraPosition(center = Position(city.lon, city.lat), zoom = 12.0),
     ) {
         val map = checkNotNull(LocalMapState.current)
@@ -119,14 +130,14 @@ internal fun PlacesMap(
             cluster = true
             clusterMaxZoom = 14
         }
-        RouteLayer(routeContent?.remaining)
+        RouteLayer(routeContent?.remaining, style.userColor)
         CircleLayer(
             id = "clusters",
             source = source,
             filter = feature.has("point_count"),
-            color = const(markerColor),
+            color = const(colors.primary),
             radius = const(18.dp),
-            strokeColor = const(Color.White),
+            strokeColor = const(colors.surface),
             strokeWidth = const(2.dp),
             onClick = { features ->
                 (features.first().geometry as? Point)?.let { cluster ->
@@ -147,16 +158,16 @@ internal fun PlacesMap(
             textField = format(span(feature["point_count_abbreviated"].convertToString())),
             textFont = const(mapFont),
             textSize = const(0.8.em),
-            textColor = const(Color.White),
+            textColor = const(colors.onPrimary),
             textAllowOverlap = const(true),
         )
         CircleLayer(
             id = "places",
             source = source,
             filter = !feature.has("point_count"),
-            color = const(markerColor),
+            color = const(colors.primary),
             radius = const(7.dp),
-            strokeColor = const(Color.White),
+            strokeColor = const(colors.surface),
             strokeWidth = const(2.dp),
             // Точка маленькая: увеличиваем область нажатия до размера пальца
             hitPadding = 16.dp,
@@ -175,11 +186,12 @@ internal fun PlacesMap(
             textSize = const(0.75.em),
             textAnchor = const(SymbolAnchor.Top),
             textOffset = textOffset(0.em, 0.9.em),
-            textHaloColor = const(Color.White),
+            textColor = const(colors.onSurface),
+            textHaloColor = const(colors.surface),
             textHaloWidth = const(1.dp),
         )
         SelectedPlaceLayer(selected)
-        UserLayer(location, userLocation)
+        UserLayer(location, userLocation, style.userColor)
     }
 
     LaunchedEffect(mapState) {
@@ -199,13 +211,6 @@ internal fun PlacesMap(
             }
     }
 
-    // Выбрали радиус — показываем его целиком
-    LaunchedEffect(radiusKm, radiusCenter) {
-        if (radiusKm != null && radiusCenter != null && route == null) {
-            val area = boundsOf(GeoCircle(radiusCenter.point, radiusKm * 1000))
-            mapState.animateCameraToBounds(BoundingBox(area.minLon, area.minLat, area.maxLon, area.maxLat))
-        }
-    }
     LaunchedEffect(selected) {
         if (selected != null && route == null) {
             mapState.animateCamera(
@@ -281,7 +286,7 @@ internal fun PlacesMap(
                     // Места и группы забирают свои нажатия раньше
                     onUnhandled { event ->
                         onMapClick()
-                        scope.launch { mapState.findBuilding(event.screenOffset)?.let(onBuildingClick) }
+                        scope.launch { mapState.findBuilding(event.screenOffset, style.buildingLayers)?.let(onBuildingClick) }
                         ClickResult.Consume
                     }
                 }
@@ -291,7 +296,7 @@ internal fun PlacesMap(
 }
 
 /** Точка на здании под пальцем или совсем рядом: дома узкие, а промежутки между ними ещё уже. */
-private suspend fun MapState.findBuilding(tap: DpOffset): GeoPoint? {
+private suspend fun MapState.findBuilding(tap: DpOffset, buildingLayers: Set<String>): GeoPoint? {
     val steps = listOf(0.dp, -BUILDING_HIT_PADDING, BUILDING_HIT_PADDING)
     val hit = steps.flatMap { x -> steps.map { y -> DpOffset(tap.x + x, tap.y + y) } }
         .firstOrNull { queryRenderedFeatures(it, buildingLayers).isNotEmpty() } ?: return null

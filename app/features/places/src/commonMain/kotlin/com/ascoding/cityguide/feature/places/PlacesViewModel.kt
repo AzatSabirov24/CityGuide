@@ -8,7 +8,6 @@ import com.ascoding.cityguide.feature.places.data.SavedPlaces
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
-import com.ascoding.cityguide.model.GeoCircle
 import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
 import kotlinx.coroutines.CancellationException
@@ -40,10 +39,6 @@ data class PlacesUiState(
     val searchText: String? = null,
     /** Нашли места по запросу — показать их все на карте; сбрасывается в [PlacesViewModel.onResultsShown]. */
     val showResults: Boolean = false,
-    /** null — весь город. */
-    val radiusKm: Int? = null,
-    /** null, пока местоположение определяется или радиус не выбран. */
-    val radiusCenter: RadiusCenter? = null,
     /** Последнее известное местоположение; null, пока не определено. */
     val userLocation: GeoPoint? = null,
     /** Нажали «Моё местоположение» и ждём ответа. */
@@ -79,7 +74,6 @@ class PlacesViewModel(
     val state: StateFlow<PlacesUiState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
-    private var locationTimeoutJob: Job? = null
     private var focusTimeoutJob: Job? = null
     private var addressJob: Job? = null
     private var focusWhenFound = false
@@ -104,7 +98,7 @@ class PlacesViewModel(
                     // Не load(): карта не должна мигать и сдвигаться
                     val shown = it.searchText == null && it.selectedFilter == PlaceFilter.FAVORITES &&
                         it.content is PlacesContent.Success
-                    it.copy(favorites = places, content = if (shown) PlacesContent.Success(favoritePlaces(nearCircle())) else it.content)
+                    it.copy(favorites = places, content = if (shown) PlacesContent.Success(places) else it.content)
                 }
             }
         }
@@ -170,28 +164,6 @@ class PlacesViewModel(
         _state.update { it.copy(showResults = false) }
     }
 
-    /** После выбора радиуса экран запрашивает местоположение и передаёт его в [onLocationResult]. */
-    fun onRadiusSelected(radiusKm: Int?) {
-        locationTimeoutJob?.cancel()
-        _state.update { it.copy(radiusKm = radiusKm, radiusCenter = null, selected = null) }
-        load()
-        if (radiusKm != null) {
-            locationTimeoutJob = viewModelScope.launch {
-                delay(LOCATION_TIMEOUT)
-                onLocationResult(null)
-            }
-        }
-    }
-
-    /** Ответ может прийти и после таймаута (долго думали над разрешением) — тогда он уточнит список. */
-    fun onLocationResult(location: GeoPoint?) {
-        locationTimeoutJob?.cancel()
-        if (location != null) _state.update { it.copy(userLocation = location) }
-        if (_state.value.radiusKm == null) return
-        _state.update { it.copy(radiusCenter = radiusCenter(location, city)) }
-        load()
-    }
-
     /** После нажатия экран запрашивает местоположение и передаёт его в [onUserLocation]. */
     fun onMyLocationClick() {
         focusWhenFound = true
@@ -238,11 +210,10 @@ class PlacesViewModel(
     fun onAreaVisible(area: BoundingBox) {
         visibleArea = area
         if (!loadByArea || completeArea?.contains(area) == true) return
-        val near = nearCircle()
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             try {
-                val content = getArea(area, near)
+                val content = getArea(area)
                 _state.update { it.copy(content = content) }
             } catch (e: CancellationException) {
                 throw e
@@ -252,28 +223,18 @@ class PlacesViewModel(
         }
     }
 
-    private suspend fun getArea(area: BoundingBox, near: GeoCircle?): PlacesContent.Success {
-        val places = getPlaces(near, area)
+    private suspend fun getArea(area: BoundingBox): PlacesContent.Success {
+        val places = getPlaces(area)
         val truncated = places.size >= PlacesRepository.LIMIT
         completeArea = area.takeIf { !truncated }
         return PlacesContent.Success(places, truncated)
     }
 
-    private suspend fun getPlaces(near: GeoCircle?, area: BoundingBox? = null): List<Place> {
+    private suspend fun getPlaces(area: BoundingBox? = null): List<Place> {
         val text = _state.value.searchText
-        if (text == null && _state.value.selectedFilter == PlaceFilter.FAVORITES) return favoritePlaces(near)
+        if (text == null && _state.value.selectedFilter == PlaceFilter.FAVORITES) return favorites.places(city.id).value
         val categories = _state.value.selectedFilter.categories.takeIf { text == null }
-        return repository.getPlaces(city.id, categories, text, near, area)
-    }
-
-    private fun favoritePlaces(near: GeoCircle?): List<Place> = favorites.places(city.id).value.filter {
-        near == null || near.center.distanceMetersTo(GeoPoint(it.lat, it.lon)) <= near.radiusMeters
-    }
-
-    /** null — радиус не выбран или местоположение ещё не известно. */
-    private fun nearCircle(): GeoCircle? {
-        val radiusKm = _state.value.radiusKm ?: return null
-        return _state.value.radiusCenter?.let { GeoCircle(it.point, radiusKm * 1000) }
+        return repository.getPlaces(city.id, categories, text, area)
     }
 
     private fun load() {
@@ -285,28 +246,22 @@ class PlacesViewModel(
         _state.update { it.copy(content = PlacesContent.Loading, showResults = false) }
 
         val text = _state.value.searchText
-        val radiusKm = _state.value.radiusKm
-        val near = nearCircle()
-        // Ждём местоположение: загрузку продолжит onLocationResult
-        if (radiusKm != null && near == null) return
-
         loadJob = viewModelScope.launch {
             val content = try {
-                val places = getPlaces(near)
+                val places = getPlaces()
                 loadByArea = places.size >= PlacesRepository.LIMIT
                 val area = visibleArea
-                if (loadByArea && area != null) getArea(area, near) else PlacesContent.Success(places, loadByArea)
+                if (loadByArea && area != null) getArea(area) else PlacesContent.Success(places, loadByArea)
             } catch (e: CancellationException) {
                 // Отмену нельзя «проглатывать», иначе корутина не завершится корректно.
                 throw e
-            } catch (e: Exception) {
-                PlacesContent.Error(e.message ?: "Не удалось загрузить места")
+            } catch (_: Exception) {
+                PlacesContent.Error("Не удалось загрузить места. Попробуйте ещё раз")
             }
-            // Больниц в городе сотни, и часть всегда на экране: карту двигаем, только если нашлось немного.
-            // С радиусом она и так показывает весь круг
+            // Больниц в городе сотни, и часть всегда на экране: карту двигаем, только если нашлось немного
             val found = (content as? PlacesContent.Success)?.places.orEmpty()
             val isFavorites = text == null && _state.value.selectedFilter == PlaceFilter.FAVORITES
-            val showResults = radiusKm == null && !loadByArea && found.isNotEmpty() &&
+            val showResults = !loadByArea && found.isNotEmpty() &&
                 (isFavorites || text != null && found.size <= MAX_RESULTS_TO_SHOW)
             // Нашёлся ровно тот адрес — нажимать на него уже незачем
             if (text != null) found.singleOrNull()?.let { recent.add(city.id, it) }

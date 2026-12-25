@@ -47,7 +47,6 @@ import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.rememberMapState
 import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.compose.sources.rememberGeoJsonSource
-import org.maplibre.compose.style.BaseStyle
 import org.maplibre.compose.util.DpPadding
 import org.maplibre.compose.util.MaplibreComposable
 import org.maplibre.spatialk.geojson.BoundingBox
@@ -86,13 +85,15 @@ fun RouteMap(
     }
 
     val remaining = (route.content as? RouteContent.Success)?.remaining
+    // Интерфейс часов всегда тёмный
+    val style = MapStyle.DARK
     val mapState = rememberMapState(
-        baseStyle = BaseStyle.Uri(MAP_STYLE),
+        baseStyle = style.base,
         initialCameraPosition = CameraPosition(center = Position(route.place.lon, route.place.lat), zoom = 15.0),
     ) {
-        RouteLayer(remaining)
+        RouteLayer(remaining, style.userColor)
         SelectedPlaceLayer(route.place)
-        UserLayer(location, fallback = null)
+        UserLayer(location, fallback = null, style.userColor)
     }
     FollowUserEffect(mapState, location, route.following, onFollowStopped)
     val currentRemaining by rememberUpdatedState(remaining)
@@ -124,7 +125,7 @@ fun RouteMap(
 /** Сколько ещё идти. */
 @Composable
 @MaplibreComposable
-internal fun RouteLayer(remaining: Route?) {
+internal fun RouteLayer(remaining: Route?, color: Color) {
     val data = remember(remaining) {
         // Линии нужны хотя бы две точки
         val line = remaining?.points?.takeIf { it.size >= 2 }?.let { points -> LineString(points.map { it.toPosition() }) }
@@ -133,7 +134,7 @@ internal fun RouteLayer(remaining: Route?) {
     LineLayer(
         id = "route",
         source = rememberGeoJsonSource(data),
-        color = const(UserColor),
+        color = const(color),
         width = const(5.dp),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round),
@@ -149,7 +150,7 @@ internal fun SelectedPlaceLayer(place: Place?) {
         source = rememberGeoJsonSource(data),
         color = const(MaterialTheme.colorScheme.error),
         radius = const(10.dp),
-        strokeColor = const(Color.White),
+        strokeColor = const(MaterialTheme.colorScheme.surface),
         strokeWidth = const(3.dp),
     )
 }
@@ -157,7 +158,7 @@ internal fun SelectedPlaceLayer(place: Place?) {
 /** [fallback] показываем, пока [location] ещё ничего не прислал. */
 @Composable
 @MaplibreComposable
-internal fun UserLayer(location: LocationState?, fallback: GeoPoint?) {
+internal fun UserLayer(location: LocationState?, fallback: GeoPoint?, color: Color) {
     LocationIndicatorLayer(
         id = "user",
         location = location?.lastLocation?.position ?: fallback?.toPosition(),
@@ -165,11 +166,11 @@ internal fun UserLayer(location: LocationState?, fallback: GeoPoint?) {
         accuracyRadius = location?.lastLocation?.horizontalAccuracy,
         // Не настоящая погрешность, а луч, по которому направление видно издалека
         bearingAccuracy = 30.degrees,
-        bearingAccuracyColor = const(UserColor.copy(alpha = 0.5f)),
-        accuracyRadiusColor = UserColor.copy(alpha = 0.12f),
-        accuracyRadiusBorderColor = UserColor.copy(alpha = 0.3f),
-        topImage = LocationIndicatorDefaults.topImage(color = UserColor),
-        bearingImage = LocationIndicatorDefaults.bearingImage(color = UserColor),
+        bearingAccuracyColor = const(color.copy(alpha = 0.5f)),
+        accuracyRadiusColor = color.copy(alpha = 0.12f),
+        accuracyRadiusBorderColor = color.copy(alpha = 0.3f),
+        topImage = LocationIndicatorDefaults.topImage(color = color),
+        bearingImage = LocationIndicatorDefaults.bearingImage(color = color),
     )
 }
 
@@ -208,4 +209,3 @@ internal fun FollowUserEffect(
 
 private const val FOLLOW_ZOOM = 17.0
 private const val ROTARY_PIXELS_PER_ZOOM = 200
-private val UserColor = Color(0xFF1A73E8)

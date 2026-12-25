@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -88,7 +89,7 @@ fun PlaceDetailsScreen(
     ) { padding ->
         // Карточка Google прокручивается сама, поэтому с ней экран не прокручиваем
         val scroll = if (google == GoogleCard.None) Modifier.verticalScroll(rememberScrollState()) else Modifier
-        Column(Modifier.padding(padding).widthIn(max = 640.dp).fillMaxSize().then(scroll).padding(horizontal = 16.dp)) {
+        Column(Modifier.padding(padding).widthIn(max = 640.dp).fillMaxSize().then(scroll).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
             if (google == GoogleCard.None) place.photo?.let { PlacePhoto(it, place.name) }
             // В карточке Google название уже есть
             if (google !is GoogleCard.Found) {
@@ -103,11 +104,8 @@ fun PlaceDetailsScreen(
             Spacer(Modifier.height(8.dp))
             when (val card = google) {
                 GoogleCard.Searching -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-                is GoogleCard.Found -> {
-                    // Instagram в карточке Google нет, остальное она показывает сама
-                    InstagramRow(place)
+                is GoogleCard.Found ->
                     GooglePlaceCard(card.id, onError = { google = GoogleCard.None }, Modifier.fillMaxWidth().weight(1f))
-                }
                 GoogleCard.None -> OwnDetails(place)
             }
         }
@@ -132,15 +130,6 @@ private fun OwnDetails(place: Place) {
     }
     place.website?.let { url ->
         DetailRow("Сайт", url.substringAfter("://").removeSuffix("/")) { uriHandler.open(url) }
-    }
-    InstagramRow(place)
-}
-
-@Composable
-private fun InstagramRow(place: Place) {
-    val uriHandler = LocalUriHandler.current
-    place.instagram?.let { account ->
-        DetailRow("Instagram", "@$account") { uriHandler.open("https://www.instagram.com/$account/") }
     }
 }
 
@@ -170,11 +159,17 @@ private fun PlacePhoto(photo: Photo, description: String) {
 @Composable
 private fun Messengers(place: Place) {
     val uriHandler = LocalUriHandler.current
-    val links = messengerLinks(place)
+    val links = messengerLinks(place) +
+        listOfNotNull(place.instagram?.let { "Instagram" to "https://www.instagram.com/$it/" })
     if (links.isEmpty()) return
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         links.forEach { (name, url) ->
-            OutlinedButton(onClick = { uriHandler.open(url) }, modifier = Modifier.weight(1f)) { Text(name) }
+            OutlinedButton(
+                onClick = { uriHandler.open(url) },
+                // С обычными отступами три кнопки не помещаются на телефоне
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.weight(1f),
+            ) { Text(name, maxLines = 1) }
         }
     }
 }

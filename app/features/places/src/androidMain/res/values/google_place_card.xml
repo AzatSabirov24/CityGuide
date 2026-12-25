@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Приложение всегда светлое, а тема Google следует за телефоном: задаём цвета явно -->
+    <!-- Цвета приложения; тёмные — в values-night -->
     <style name="GooglePlaceCard" parent="PlacesMaterialTheme">
         <item name="placesColorSurface">#FEF7FF</item>
         <item name="placesColorOnSurface">#1D1B20</item>

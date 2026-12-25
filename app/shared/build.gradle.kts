@@ -22,6 +22,7 @@ kotlin {
             implementation(project(":app:core:network"))
             implementation(project(":app:features:cities"))
             implementation(project(":app:features:places"))
+            implementation(project(":app:features:translator"))
             implementation(libs.compose.components.resources)
             implementation(libs.navigation3.ui)
             implementation(libs.multiplatform.settings)

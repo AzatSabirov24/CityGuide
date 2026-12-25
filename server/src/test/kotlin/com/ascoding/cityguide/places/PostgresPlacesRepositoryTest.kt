@@ -9,6 +9,7 @@ import com.ascoding.cityguide.google.CachedGooglePlaceFinder
 import com.ascoding.cityguide.google.DisplayName
 import com.ascoding.cityguide.google.GooglePlace
 import com.ascoding.cityguide.google.LatLng
+import com.ascoding.cityguide.google.LimitedTranslator
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
@@ -53,6 +54,16 @@ class PostgresPlacesRepositoryTest {
         val cafes = places.getPlaces(PlacesQuery(ALMATY, listOf(Category.CAFE)))
 
         assertEquals(listOf("Абрикос", "Кофейня"), cafes.map { it.name })
+    }
+
+    @Test
+    fun `translation stops at the monthly limit`() = runBlocking {
+        val translator = LimitedTranslator(database, monthlyLimit = 10) { text, _, _ -> text }
+
+        assertEquals("123456", translator.translate("123456", "ru", "en"))
+        assertNull(translator.translate("12345", "ru", "en"))
+        assertEquals("1234", translator.translate("1234", "ru", "en"))
+        assertNull(translator.translate("1", "ru", "en"))
     }
 
     @Test

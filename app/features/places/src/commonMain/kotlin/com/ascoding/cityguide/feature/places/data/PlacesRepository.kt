@@ -3,7 +3,6 @@ package com.ascoding.cityguide.feature.places.data
 import com.ascoding.cityguide.api.ApiContract
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
-import com.ascoding.cityguide.model.GeoCircle
 import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
 import io.ktor.client.HttpClient
@@ -22,7 +21,6 @@ interface PlacesRepository {
         cityId: String,
         categories: List<Category>?,
         text: String?,
-        near: GeoCircle?,
         area: BoundingBox? = null,
     ): List<Place>
 
@@ -48,7 +46,6 @@ internal class RemotePlacesRepository(
         cityId: String,
         categories: List<Category>?,
         text: String?,
-        near: GeoCircle?,
         area: BoundingBox?,
     ): List<Place> =
         client.get(ApiContract.PLACES_PATH) {
@@ -57,7 +54,6 @@ internal class RemotePlacesRepository(
             categories?.let { parameter(ApiContract.PARAM_CATEGORY, it.joinToString(",", transform = Category::apiName)) }
             text?.let { parameter(ApiContract.PARAM_QUERY, it) }
             area?.let { parameter(ApiContract.PARAM_BBOX, it.toQueryValue()) }
-            near?.let { parameter(ApiContract.PARAM_NEAR, it.toQueryValue()) }
         }.body()
 
     override suspend fun findGoogleId(place: Place): String? = try {

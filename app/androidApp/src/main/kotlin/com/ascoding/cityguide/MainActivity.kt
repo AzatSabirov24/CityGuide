@@ -12,9 +12,9 @@ import com.google.android.libraries.places.api.Places
 /** FragmentActivity, потому что карточка Google — это фрагмент. */
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Тема и карта всегда светлые, поэтому значки системы — тёмные даже в тёмной теме телефона
-        val light = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-        enableEdgeToEdge(statusBarStyle = light, navigationBarStyle = light)
+        // Значки системы — по теме телефона, как и само приложение
+        val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         super.onCreate(savedInstanceState)
         isDebugApp = BuildConfig.DEBUG
         // Фрагменты не сохраняем: карточка Google падает, когда Android восстанавливает её после

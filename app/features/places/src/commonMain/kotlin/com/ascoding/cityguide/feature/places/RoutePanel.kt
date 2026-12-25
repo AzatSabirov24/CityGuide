@@ -37,8 +37,8 @@ internal fun RoutePanel(
     onClose: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
-    ElevatedCard(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 12.dp)) {
+    ElevatedCard(Modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = CardShape) {
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, top = 4.dp, end = 4.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = state.place.name,

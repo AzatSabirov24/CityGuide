@@ -48,4 +48,8 @@ object ApiContract {
 
     /** По прямой. Маршруты нужны внутри города, а не между странами. */
     const val MAX_ROUTE_METERS = 100_000
+
+    /** POST /translate?from=ru&to=en — текст в теле, перевод в ответе; 503, если нет ключа или исчерпан лимит. */
+    const val TRANSLATE_PATH = "/translate"
+    const val MAX_TRANSLATE_LENGTH = 1000
 }

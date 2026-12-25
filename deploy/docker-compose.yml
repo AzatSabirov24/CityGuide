@@ -33,6 +33,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       ROUTING_URL: http://routing:5000
       GOOGLE_PLACES_KEY: ${GOOGLE_PLACES_KEY:-}
+      GOOGLE_TRANSLATE_KEY: ${GOOGLE_TRANSLATE_KEY:-}
     depends_on:
       db:
         condition: service_healthy
