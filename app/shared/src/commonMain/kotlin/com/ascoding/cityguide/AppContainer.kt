@@ -5,6 +5,7 @@ import com.ascoding.cityguide.feature.cities.data.CitiesRepository
 import com.ascoding.cityguide.feature.places.data.PlacesRepository
 import com.ascoding.cityguide.feature.places.data.RoutesRepository
 import com.ascoding.cityguide.feature.places.data.SavedPlaces
+import com.ascoding.cityguide.feature.translator.data.TranslatorRepository
 import com.russhwolf.settings.Settings
 
 /**
@@ -17,6 +18,7 @@ internal object AppContainer {
     val citiesRepository: CitiesRepository by lazy { CitiesRepository(httpClient) }
     val placesRepository: PlacesRepository by lazy { PlacesRepository(httpClient) }
     val routesRepository: RoutesRepository by lazy { RoutesRepository(httpClient) }
+    val translatorRepository: TranslatorRepository by lazy { TranslatorRepository(httpClient) }
 
     private val settings by lazy { runCatching { Settings() }.getOrNull() }
     val favorites by lazy { SavedPlaces("favorites", settings) }

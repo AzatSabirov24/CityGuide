@@ -150,8 +150,8 @@ class CityPickerViewModel(
             CitiesContent.Success(repository.searchCities(text))
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            CitiesContent.Error(e.message ?: "Не удалось загрузить города")
+        } catch (_: Exception) {
+            CitiesContent.Error("Не удалось загрузить города. Попробуйте ещё раз")
         }
         emit(result)
     }.onStart { emit(CitiesContent.Loading) }

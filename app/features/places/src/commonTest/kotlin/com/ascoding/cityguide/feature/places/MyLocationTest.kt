@@ -5,7 +5,6 @@ import com.ascoding.cityguide.feature.places.data.SavedPlaces
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
-import com.ascoding.cityguide.model.GeoCircle
 import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +38,7 @@ class MyLocationTest {
     private fun viewModel() = PlacesViewModel(
         City("almaty", "Алматы", "Казахстан", 43.2389, 76.8897),
         object : PlacesRepository {
-            override suspend fun getPlaces(cityId: String, categories: List<Category>?, text: String?, near: GeoCircle?, area: BoundingBox?) =
+            override suspend fun getPlaces(cityId: String, categories: List<Category>?, text: String?, area: BoundingBox?) =
                 emptyList<Place>()
         },
         SavedPlaces("favorites", null),

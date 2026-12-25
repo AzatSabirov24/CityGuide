@@ -32,7 +32,6 @@ private fun PlacesScreenPreview() {
         onFavoriteToggle = {},
         onResultsShown = {},
         onAreaVisible = {},
-        onRadiusSelected = {},
         onMyLocationClick = {},
         onFocused = {},
         onLocationFailedShown = {},

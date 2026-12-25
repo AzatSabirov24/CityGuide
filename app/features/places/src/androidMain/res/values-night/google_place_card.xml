@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Тёмные цвета приложения -->
+    <style name="GooglePlaceCard" parent="PlacesMaterialTheme">
+        <item name="placesColorSurface">#141218</item>
+        <item name="placesColorOnSurface">#E6E0E9</item>
+        <item name="placesColorOnSurfaceVariant">#CAC4D0</item>
+        <item name="placesColorPrimary">#D0BCFF</item>
+        <item name="colorAccent">#D0BCFF</item>
+        <item name="placesColorPrimaryContainer">#4F378B</item>
+        <item name="placesColorOnPrimaryContainer">#EADDFF</item>
+        <item name="placesColorSecondaryContainer">#4A4458</item>
+        <item name="placesColorOnSecondaryContainer">#E8DEF8</item>
+        <item name="placesColorOutlineDecorative">#49454F</item>
+    </style>
+</resources>

@@ -22,6 +22,8 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
@@ -40,8 +42,14 @@ class ApplicationTest {
             val downloads = CityDownloads(CoroutineScope(Dispatchers.Default)) { id ->
                 if (id == "N9") error("Overpass упал") else FakeCityFinder.find(id)?.city?.copy(available = true)
             }
-            module(FakePlacesRepository(), FakeCitiesRepository(), FakeRouteService, FakeCityFinder, FakeAddressFinder, downloads) { place ->
+            module(FakePlacesRepository(), FakeCitiesRepository(), FakeRouteService, FakeCityFinder, FakeAddressFinder, downloads, { place ->
                 "google-id".takeIf { place.id == "node/1" }
+            }) { text, from, to ->
+                when (text) {
+                    "лимит" -> null
+                    "сбой" -> error("Google упал")
+                    else -> "$from-$to: $text"
+                }
             }
         }
         block(createClient { install(ContentNegotiation) { json() } })
@@ -67,6 +75,24 @@ class ApplicationTest {
         assertEquals("google-id", google("node/1").body<String>())
         assertEquals(HttpStatusCode.NoContent, google("node/2").status)
         assertEquals(HttpStatusCode.NoContent, google("node/404").status)
+    }
+
+    @Test
+    fun `text is translated and bad requests are rejected`() = apiTest { client ->
+        suspend fun translate(text: String, to: String = "en") = client.post(ApiContract.TRANSLATE_PATH) {
+            parameter(ApiContract.PARAM_FROM, "ru")
+            parameter(ApiContract.PARAM_TO, to)
+            setBody(text)
+        }
+
+        assertEquals("ru-en: Где вокзал?", translate("Где вокзал?").bodyAsText())
+        assertEquals(HttpStatusCode.OK, translate("я".repeat(ApiContract.MAX_TRANSLATE_LENGTH), "zh-CN").status)
+        assertEquals(HttpStatusCode.BadRequest, translate("a".repeat(ApiContract.MAX_TRANSLATE_LENGTH + 1)).status)
+        assertEquals(HttpStatusCode.PayloadTooLarge, translate("a".repeat(100_000)).status)
+        assertEquals(HttpStatusCode.BadRequest, translate(" ").status)
+        assertEquals(HttpStatusCode.BadRequest, translate("текст", "en&key=1").status)
+        assertEquals(HttpStatusCode.ServiceUnavailable, translate("лимит").status)
+        assertEquals(HttpStatusCode.BadGateway, translate("сбой").status)
     }
 
     @Test

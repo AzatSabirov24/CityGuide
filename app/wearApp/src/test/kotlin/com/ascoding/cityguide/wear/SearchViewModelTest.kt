@@ -3,7 +3,6 @@ package com.ascoding.cityguide.wear
 import com.ascoding.cityguide.feature.places.data.PlacesRepository
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
-import com.ascoding.cityguide.model.GeoCircle
 import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +27,7 @@ class SearchViewModelTest {
     private val vm by lazy {
         SearchViewModel(object : PlacesRepository {
             override suspend fun getPlaces(
-                cityId: String, categories: List<Category>?, text: String?, near: GeoCircle?, area: BoundingBox?,
+                cityId: String, categories: List<Category>?, text: String?, area: BoundingBox?,
             ) = answer()
         })
     }

@@ -91,11 +91,11 @@ fun NavigationScreen(
                 fontSize = 7.sp,
                 lineHeight = 8.sp,
                 textAlign = TextAlign.Center,
-                color = Color.Black,
+                color = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 6.dp)
-                    .background(Color.White.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
                     .padding(horizontal = 4.dp),
             )
         }

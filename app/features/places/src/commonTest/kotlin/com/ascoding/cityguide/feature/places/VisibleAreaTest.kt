@@ -5,7 +5,6 @@ import com.ascoding.cityguide.feature.places.data.SavedPlaces
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
-import com.ascoding.cityguide.model.GeoCircle
 import com.ascoding.cityguide.model.Place
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,7 +37,7 @@ class VisibleAreaTest {
         City("bangkok", "Бангкок", "Таиланд", 13.7563, 100.5018),
         object : PlacesRepository {
             override suspend fun getPlaces(
-                cityId: String, categories: List<Category>?, text: String?, near: GeoCircle?, area: BoundingBox?,
+                cityId: String, categories: List<Category>?, text: String?, area: BoundingBox?,
             ): List<Place> {
                 requests += area
                 val count = if (area == null || area == wide) inCity else onStreet

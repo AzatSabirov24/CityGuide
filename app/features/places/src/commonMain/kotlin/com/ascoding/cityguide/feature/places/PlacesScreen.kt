@@ -1,6 +1,5 @@
 package com.ascoding.cityguide.feature.places
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,28 +28,31 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedAssistChip
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ElevatedFilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
@@ -133,7 +136,6 @@ internal fun PlacesRoute(
             routeViewModel.onMove(GeoPoint(lat = it.latitude, lon = it.longitude))
         }
     }
-    val requestLocation = rememberLocationRequester(viewModel::onLocationResult)
     val requestUserLocation = rememberLocationRequester {
         viewModel.onUserLocation(it)
         routeViewModel.onLocation(it)
@@ -180,10 +182,6 @@ internal fun PlacesRoute(
         onFavoriteToggle = viewModel::onFavoriteToggle,
         onResultsShown = viewModel::onResultsShown,
         onAreaVisible = viewModel::onAreaVisible,
-        onRadiusSelected = { radiusKm ->
-            viewModel.onRadiusSelected(radiusKm)
-            if (radiusKm != null) requestLocation()
-        },
         onMyLocationClick = {
             viewModel.onMyLocationClick()
             requestUserLocation()
@@ -220,7 +218,6 @@ fun PlacesScreen(
     onFavoriteToggle: (Place) -> Unit,
     onResultsShown: () -> Unit,
     onAreaVisible: (BoundingBox) -> Unit,
-    onRadiusSelected: (Int?) -> Unit,
     onMyLocationClick: () -> Unit,
     onFocused: (GeoPoint) -> Unit,
     onLocationFailedShown: () -> Unit,
@@ -238,13 +235,14 @@ fun PlacesScreen(
             onLocationFailedShown()
         }
     }
+    var listOpen by rememberSaveable { mutableStateOf(false) }
     val controls = @Composable { modifier: Modifier ->
         TopControls(
             city, state, onChangeCity, onFilterSelected, onSearch, onSearchClear,
             // Без карты показать место можно только на экране подробностей
             onRecentSelected = { if (isMapSupported) onRecentSelected(it) else onOpenDetails(it) },
             onRecentClear = onRecentClear,
-            onRadiusSelected = onRadiusSelected,
+            onOpenList = { listOpen = true },
             modifier = modifier,
         )
     }
@@ -258,7 +256,7 @@ fun PlacesScreen(
             MapWithList(
                 city, state, route, location, padding, controls, onBuildRoute, onTravelModeSelected, onCloseRoute, onFollowingChanged,
                 onMyLocationClick, onFocused, onPlaceSelected, onBuildingClick, onFavoriteToggle, onResultsShown, onAreaVisible, onRetry,
-                onOpenDetails,
+                onOpenDetails, listOpen, onCloseList = { listOpen = false },
             )
         } else {
             Column(Modifier.padding(padding).fillMaxSize()) {
@@ -276,7 +274,7 @@ fun PlacesScreen(
     }
 }
 
-/** Город, радиус и категории. У чипсов непрозрачный фон: они лежат прямо на карте. */
+/** Поиск, список и категории. Фон непрозрачный: всё это лежит прямо на карте. */
 @Composable
 private fun TopControls(
     city: City,
@@ -287,14 +285,14 @@ private fun TopControls(
     onSearchClear: () -> Unit,
     onRecentSelected: (Place) -> Unit,
     onRecentClear: () -> Unit,
-    onRadiusSelected: (Int?) -> Unit,
+    onOpenList: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     Column(modifier) {
         if (searchOpen) {
-            // Высота как у ряда чипсов, остальное ложится поверх: изменение отступов прерывает движение карты
-            Column(Modifier.zIndex(1f).height(48.dp).wrapContentHeight(Alignment.Top, unbounded = true)) {
+            // Высота как у закрытой строки, остальное ложится поверх: изменение отступов прерывает движение карты
+            Column(Modifier.zIndex(1f).height(SearchHeight).wrapContentHeight(Alignment.Top, unbounded = true)) {
                 SearchField(
                     recent = state.recent,
                     onRecentSelected = {
@@ -310,58 +308,104 @@ private fun TopControls(
                 )
             }
         } else {
-            ChipRow {
-                ElevatedAssistChip(
-                    onClick = onChangeCity,
-                    label = { Text(city.name) },
-                    trailingIcon = { Icon(DropDownIcon, contentDescription = "Сменить город") },
-                )
-                RadiusFilter(selectedKm = state.radiusKm, onSelected = onRadiusSelected)
-                ElevatedAssistChip(
-                    onClick = { searchOpen = true },
-                    label = { Icon(SearchIcon, contentDescription = "Поиск") },
-                )
-                val favoritesShown = state.searchText == null && state.selectedFilter == PlaceFilter.FAVORITES
-                ElevatedFilterChip(
-                    selected = favoritesShown,
-                    onClick = { onFilterSelected(PlaceFilter.FAVORITES) },
-                    label = {
-                        Icon(if (favoritesShown) StarIcon else StarBorderIcon, contentDescription = PlaceFilter.FAVORITES.title)
-                    },
-                )
-            }
+            SearchBar(city, state, onOpenSearch = { searchOpen = true }, onSearchClear, onChangeCity, onFilterSelected)
         }
-        val chipsScroll = rememberScrollState()
-        // Чипс запроса стоит первым: показываем его, даже если ряд был прокручен
-        LaunchedEffect(state.searchText) { if (state.searchText != null) chipsScroll.animateScrollTo(0) }
-        ChipRow(chipsScroll) {
-            state.searchText?.let { text ->
-                ElevatedFilterChip(
-                    selected = true,
-                    onClick = onSearchClear,
-                    label = { Text(text, Modifier.widthIn(max = 200.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    trailingIcon = { Icon(CloseIcon, contentDescription = "Сбросить поиск", Modifier.size(18.dp)) },
+        ChipRow {
+            // Без карты список и так на экране
+            if (isMapSupported) {
+                ElevatedAssistChip(
+                    onClick = onOpenList,
+                    enabled = (state.content as? PlacesContent.Success)?.places?.isNotEmpty() == true,
+                    label = { Text("Список") },
+                    leadingIcon = { Icon(ListIcon, contentDescription = null, Modifier.size(18.dp)) },
+                    shape = CircleShape,
                 )
             }
-            // Избранное — звёздочка рядом с поиском
+            // Избранное — звёздочка в строке поиска
             (PlaceFilter.entries - PlaceFilter.FAVORITES).forEach { filter ->
                 ElevatedFilterChip(
                     selected = state.searchText == null && filter == state.selectedFilter,
                     onClick = { onFilterSelected(filter) },
                     label = { Text(filter.title) },
+                    shape = CircleShape,
+                    colors = chipColors(),
                 )
             }
         }
-        state.radiusKm?.let { RadiusLabel(it, state.radiusCenter?.origin) }
     }
 }
 
+/** Поиск, город и избранное одной строкой: на карте меньше отдельных кнопок. */
+@Composable
+private fun SearchBar(
+    city: City,
+    state: PlacesUiState,
+    onOpenSearch: () -> Unit,
+    onSearchClear: () -> Unit,
+    onChangeCity: () -> Unit,
+    onFilterSelected: (PlaceFilter) -> Unit,
+) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 3.dp,
+        modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 480.dp).fillMaxWidth().height(SearchHeight),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable(role = Role.Button, onClick = onOpenSearch)
+                    .padding(start = 16.dp),
+            ) {
+                Icon(SearchIcon, contentDescription = null)
+                Text(
+                    text = state.searchText ?: "Поиск",
+                    color = if (state.searchText == null) MaterialTheme.colorScheme.onSurfaceVariant else LocalContentColor.current,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (state.searchText != null) {
+                IconButton(onClick = onSearchClear) { Icon(CloseIcon, contentDescription = "Сбросить поиск") }
+            }
+            TextButton(onClick = onChangeCity, contentPadding = PaddingValues(start = 12.dp, end = 4.dp)) {
+                Text(city.name, Modifier.widthIn(max = 110.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(DropDownIcon, contentDescription = "Сменить город")
+            }
+            val favoritesShown = state.searchText == null && state.selectedFilter == PlaceFilter.FAVORITES
+            IconToggleButton(
+                checked = favoritesShown,
+                onCheckedChange = { onFilterSelected(PlaceFilter.FAVORITES) },
+                modifier = Modifier.padding(end = 4.dp),
+            ) {
+                Icon(if (favoritesShown) StarIcon else StarBorderIcon, contentDescription = PlaceFilter.FAVORITES.title)
+            }
+        }
+    }
+}
+
+private val SearchHeight = 56.dp
+
+/** Карточки поверх карты. */
+internal val CardShape = RoundedCornerShape(28.dp)
+
+/** Выбранное должно быть заметно и на пёстрой карте. */
+@Composable
+private fun chipColors() = FilterChipDefaults.elevatedFilterChipColors(
+    selectedContainerColor = MaterialTheme.colorScheme.primary,
+    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+)
+
 /** Не LazyRow: тот занимает всю ширину и не пропускает нажатия на карту справа от чипсов. */
 @Composable
-private fun ChipRow(scroll: ScrollState = rememberScrollState(), content: @Composable RowScope.() -> Unit) {
+private fun ChipRow(content: @Composable RowScope.() -> Unit) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.horizontalScroll(scroll).padding(horizontal = 16.dp),
+        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         content = content,
     )
 }
@@ -388,12 +432,13 @@ private fun MapWithList(
     onAreaVisible: (BoundingBox) -> Unit,
     onRetry: () -> Unit,
     onOpenDetails: (Place) -> Unit,
+    listOpen: Boolean,
+    onCloseList: () -> Unit,
 ) {
     val content = state.content as? PlacesContent.Success
     val places = content?.places.orEmpty()
-    var listOpen by rememberSaveable { mutableStateOf(false) }
-    // Другая категория, запрос или радиус — сообщение снова нужно
-    var emptyMessageHidden by rememberSaveable(state.selectedFilter, state.searchText, state.radiusKm, state.content) {
+    // Другая категория или запрос — сообщение снова нужно
+    var emptyMessageHidden by rememberSaveable(state.selectedFilter, state.searchText, state.content) {
         mutableStateOf(false)
     }
     val selected = state.selected
@@ -412,8 +457,6 @@ private fun MapWithList(
             city = city,
             places = places,
             selected = route?.place ?: selected,
-            radiusKm = state.radiusKm,
-            radiusCenter = state.radiusCenter,
             userLocation = state.userLocation,
             location = location,
             following = following,
@@ -483,22 +526,22 @@ private fun MapWithList(
                         onClose = { onPlaceSelected(null) },
                     )
                 }
-                if (places.isNotEmpty()) {
-                    Button(onClick = { listOpen = true }) {
-                        Text("Списком: ${places.size}" + if (content?.truncated == true) "+" else "")
-                    }
-                }
             }
         }
     }
 
     if (listOpen) {
-        ModalBottomSheet(onDismissRequest = { listOpen = false }) {
+        ModalBottomSheet(onDismissRequest = onCloseList) {
+            Text(
+                text = "Найдено: ${places.size}" + if (content?.truncated == true) "+" else "",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            )
             PlacesList(
                 places = places,
                 onPlaceClick = { place ->
                     onPlaceSelected(place)
-                    listOpen = false
+                    onCloseList()
                 },
             )
         }
@@ -521,16 +564,15 @@ private fun MyLocationButton(locating: Boolean, onClick: () -> Unit, modifier: M
 private fun PlacesContentOverlay(state: PlacesUiState, onRetry: () -> Unit) {
     when (val content = state.content) {
         PlacesContent.Loading -> CenteredBox { CircularProgressIndicator() }
-        is PlacesContent.Error -> CenteredBox { Card { ErrorState(content.message, onRetry) } }
+        is PlacesContent.Error -> CenteredBox { Card(shape = CardShape) { ErrorState(content.message, onRetry) } }
         is PlacesContent.Success -> if (content.places.isEmpty()) {
             CenteredBox {
-                Card {
+                Card(shape = CardShape) {
                     Text(
                         text = when {
                             state.searchText != null -> "По запросу «${state.searchText}» ничего не нашлось"
                             state.selectedFilter == PlaceFilter.FAVORITES && state.favorites.isEmpty() ->
                                 "Нажмите на звёздочку у места, и оно появится здесь"
-                            state.radiusKm != null -> "В этом радиусе ничего нет"
                             else -> "Здесь пока ничего нет"
                         },
                         textAlign = TextAlign.Center,
@@ -544,7 +586,7 @@ private fun PlacesContentOverlay(state: PlacesUiState, onRetry: () -> Unit) {
 
 @Composable
 private fun FindingAddressCard(onClose: () -> Unit) {
-    ElevatedCard(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
+    ElevatedCard(Modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = CardShape) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -566,9 +608,9 @@ private fun PlaceCard(
     onOpenDetails: () -> Unit,
     onClose: () -> Unit,
 ) {
-    ElevatedCard(onClick = onOpenDetails, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
+    ElevatedCard(onClick = onOpenDetails, shape = CardShape, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
         Row {
-            Column(Modifier.weight(1f).padding(start = 16.dp, top = 16.dp)) {
+            Column(Modifier.weight(1f).padding(start = 20.dp, top = 16.dp)) {
                 Text(place.name, style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = place.summary,
@@ -579,8 +621,12 @@ private fun PlaceCard(
             FavoriteButton(favorite, onFavoriteToggle)
             IconButton(onClick = onClose) { Icon(CloseIcon, contentDescription = "Закрыть") }
         }
-        TextButton(onClick = onBuildRoute, modifier = Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 4.dp)) {
-            Text("Маршрут")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(16.dp)) {
+            Button(onClick = onBuildRoute, modifier = Modifier.weight(1f)) {
+                Icon(DirectionsIcon, contentDescription = null, Modifier.padding(end = 8.dp).size(18.dp))
+                Text("Маршрут", maxLines = 1)
+            }
+            FilledTonalButton(onClick = onOpenDetails, modifier = Modifier.weight(1f)) { Text("Подробнее", maxLines = 1) }
         }
     }
 }
@@ -625,7 +671,7 @@ private fun SearchField(
         },
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { submit() }),
-        shape = MaterialTheme.shapes.medium,
+        shape = CardShape,
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = background,
             unfocusedContainerColor = background,
@@ -680,59 +726,12 @@ private fun RecentPlaces(places: List<Place>, onSelected: (Place) -> Unit, onCle
 }
 
 @Composable
-private fun RadiusFilter(selectedKm: Int?, onSelected: (Int?) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        ElevatedFilterChip(
-            selected = selectedKm != null,
-            onClick = { expanded = true },
-            label = { Text(radiusTitle(selectedKm)) },
-            trailingIcon = { Icon(DropDownIcon, contentDescription = "Фильтр по расстоянию") },
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            (listOf(null) + radiusOptionsKm).forEach { km ->
-                DropdownMenuItem(
-                    text = { Text(radiusTitle(km)) },
-                    leadingIcon = { RadioButton(selected = km == selectedKm, onClick = null) },
-                    onClick = {
-                        expanded = false
-                        onSelected(km)
-                    },
-                )
-            }
-        }
-    }
-}
-
-private fun radiusTitle(km: Int?) = if (km == null) "Весь город" else "До $km км"
-
-@Composable
-private fun RadiusLabel(radiusKm: Int, origin: RadiusOrigin?) {
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shadowElevation = 1.dp,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-    ) {
-        Text(
-            text = when (origin) {
-                null -> "Определяем ваше местоположение…"
-                RadiusOrigin.USER -> "До $radiusKm км от вас"
-                RadiusOrigin.CITY_CENTER_NO_LOCATION -> "До $radiusKm км от центра города: геолокация недоступна"
-                RadiusOrigin.CITY_CENTER_USER_FAR -> "До $radiusKm км от центра города: вы не в этом городе"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-        )
-    }
-}
-
-@Composable
 private fun PlacesList(places: List<Place>, onPlaceClick: (Place) -> Unit) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         items(places, key = { it.id }) { place ->
             ListItem(
+                // Фон шторки: иначе строки другого оттенка, чем её шапка
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable { onPlaceClick(place) },
                 supportingContent = { Text(place.summary) },
             ) {
@@ -761,7 +760,7 @@ private fun ErrorState(message: String, onRetry: () -> Unit) {
 
 @Composable
 private fun CenteredBox(content: @Composable () -> Unit) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
         content()
     }
 }
@@ -790,6 +789,16 @@ private val StarBorderIcon by lazy {
         "StarBorder",
         "M22,9.24l-7.19,-0.62L12,2 9.19,8.63 2,9.24l5.46,4.73L5.82,21 12,17.27 18.18,21l-1.63,-7.03L22,9.24z" +
             "M12,15.4l-3.76,2.27 1,-4.28 -3.32,-2.88 4.38,-0.38L12,6.1l1.71,4.04 4.38,0.38 -3.32,2.88 1,4.28L12,15.4z",
+    )
+}
+private val ListIcon by lazy {
+    icon("List", "M3,13h2v-2H3v2zM3,17h2v-2H3v2zM3,9h2V7H3v2zM7,13h14v-2H7v2zM7,17h14v-2H7v2zM7,7v2h14V7H7z")
+}
+private val DirectionsIcon by lazy {
+    icon(
+        "Directions",
+        "M21.71,11.29l-9,-9c-0.39,-0.39 -1.02,-0.39 -1.41,0l-9,9c-0.39,0.39 -0.39,1.02 0,1.41l9,9c0.39,0.39 1.02,0.39 1.41,0" +
+            "l9,-9c0.39,-0.38 0.39,-1.01 0,-1.41zM14,14.5V12h-4v3H8v-4c0,-0.55 0.45,-1 1,-1h5V7.5l3.5,3.5 -3.5,3.5z",
     )
 }
 private val MyLocationIcon by lazy {

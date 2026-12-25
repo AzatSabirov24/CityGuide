@@ -50,7 +50,7 @@ class SearchViewModel(private val repository: PlacesRepository) : ViewModel() {
         _state.value = SearchState.Loading(query)
         job = viewModelScope.launch {
             _state.value = try {
-                val places = repository.getPlaces(CITY_ID, categories = null, text = query, near = null)
+                val places = repository.getPlaces(CITY_ID, categories = null, text = query)
                 SearchState.Found(query, arrange(places, query))
             } catch (e: CancellationException) {
                 throw e

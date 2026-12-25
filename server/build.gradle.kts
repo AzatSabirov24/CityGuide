@@ -12,13 +12,15 @@ application {
     mainClass = "com.ascoding.cityguide.ApplicationKt"
 }
 
-// Ключ Google лежит в local.properties, его нет в git; переменная окружения важнее
+// Ключи Google лежат в local.properties, его нет в git; переменные окружения важнее
 val localProperties = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText
 tasks.named<JavaExec>("run") {
-    val key = providers.environmentVariable("GOOGLE_PLACES_KEY").orElse(
-        localProperties.map { text -> Properties().apply { load(text.reader()) }.getProperty("GOOGLE_PLACES_KEY", "") },
-    )
-    environment("GOOGLE_PLACES_KEY", key.getOrElse(""))
+    listOf("GOOGLE_PLACES_KEY", "GOOGLE_TRANSLATE_KEY").forEach { name ->
+        val key = providers.environmentVariable(name).orElse(
+            localProperties.map { text -> Properties().apply { load(text.reader()) }.getProperty(name, "") },
+        )
+        environment(name, key.getOrElse(""))
+    }
 }
 
 dependencies {

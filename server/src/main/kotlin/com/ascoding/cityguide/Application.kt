@@ -13,6 +13,10 @@ import com.ascoding.cityguide.db.DatabaseFactory
 import com.ascoding.cityguide.google.CachedGooglePlaceFinder
 import com.ascoding.cityguide.google.GooglePlaceFinder
 import com.ascoding.cityguide.google.GooglePlacesClient
+import com.ascoding.cityguide.google.GoogleTranslateClient
+import com.ascoding.cityguide.google.LimitedTranslator
+import com.ascoding.cityguide.google.Translator
+import com.ascoding.cityguide.google.translateRoutes
 import com.ascoding.cityguide.osm.CityImporter
 import com.ascoding.cityguide.places.AddressFinder
 import com.ascoding.cityguide.places.NominatimAddressFinder
@@ -54,8 +58,13 @@ fun main() {
         ?.let { key -> CachedGooglePlaceFinder(database, search = GooglePlacesClient(key)::search) }
         ?: GooglePlaceFinder { null }
 
+    // Отдельный ключ: GOOGLE_PLACES_KEY лежит внутри APK, и с ним любой переводил бы за наш счёт
+    val translator = System.getenv("GOOGLE_TRANSLATE_KEY")?.takeIf(String::isNotBlank)
+        ?.let { key -> LimitedTranslator(database, translator = GoogleTranslateClient(key)) }
+        ?: Translator { _, _, _ -> null }
+
     embeddedServer(Netty, port = ApiContract.SERVER_PORT, host = "0.0.0.0") {
-        module(placesRepository, citiesRepository, OsrmRouteService(), cityFinder, addressFinder, downloads, google)
+        module(placesRepository, citiesRepository, OsrmRouteService(), cityFinder, addressFinder, downloads, google, translator)
     }.start(wait = true)
 }
 
@@ -71,6 +80,7 @@ fun Application.module(
     addressFinder: AddressFinder,
     downloads: CityDownloads,
     google: GooglePlaceFinder,
+    translator: Translator,
 ) {
     install(ContentNegotiation) {
         // Подробности есть не у всех мест: пустые поля не отправляем
@@ -89,5 +99,6 @@ fun Application.module(
         citiesRoutes(citiesRepository, cityFinder, downloads)
         placesRoutes(placesRepository, citiesRepository, addressFinder, google)
         routeRoutes(routeService)
+        translateRoutes(translator)
     }
 }
