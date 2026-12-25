@@ -52,6 +52,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // ponytail: debug-ключ, чтобы ставить release на свой телефон; для Google Play нужен отдельный
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
