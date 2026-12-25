@@ -4,8 +4,8 @@ plugins {
     alias(libs.plugins.cityguide.kmpLibrary)
 }
 
-// Адрес сервера для всех платформ: SERVER_URL=https://api.example.com в local.properties
-// или в переменной окружения (она важнее). Пусто — приложение ищет сервер на этом компьютере.
+// Адрес сервера для release-сборок всех платформ: SERVER_URL=https://api.example.com в local.properties
+// или в переменной окружения (она важнее). Debug-сборки и пустой SERVER_URL — сервер на этом компьютере.
 val localProperties = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText
 val serverUrl: Provider<String> = providers.environmentVariable("SERVER_URL").orElse(
     localProperties.map { text -> Properties().apply { load(text.reader()) }.getProperty("SERVER_URL", "") },

@@ -13,9 +13,13 @@ import kotlinx.serialization.json.Json
  */
 internal expect val serverHost: String
 
-/** Облачный сервер из SERVER_URL, иначе сервер на машине разработчика. */
+/** Сборка для разработки: она ходит на локальный сервер, даже если задан SERVER_URL. */
+internal expect val isDebugBuild: Boolean
+
+/** Release — облачный сервер из SERVER_URL; debug или пустой SERVER_URL — сервер на машине разработчика. */
 internal val serverUrl: String =
-    CONFIGURED_SERVER_URL.ifEmpty { "http://$serverHost:${ApiContract.SERVER_PORT}" }
+    CONFIGURED_SERVER_URL.takeUnless { isDebugBuild || it.isEmpty() }
+        ?: "http://$serverHost:${ApiContract.SERVER_PORT}"
 
 /**
  * Движок (OkHttp, Darwin, Js) не указан явно: Ktor берёт тот,

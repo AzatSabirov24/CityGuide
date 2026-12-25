@@ -6,6 +6,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
+import com.ascoding.cityguide.core.network.isDebugApp
 import com.google.android.libraries.places.api.Places
 
 /** FragmentActivity, потому что карточка Google — это фрагмент. */
@@ -15,6 +16,7 @@ class MainActivity : FragmentActivity() {
         val light = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = light, navigationBarStyle = light)
         super.onCreate(savedInstanceState)
+        isDebugApp = BuildConfig.DEBUG
         // Фрагменты не сохраняем: карточка Google падает, когда Android восстанавливает её после
         // поворота, а экран и так создаёт её заново
         savedStateRegistry.unregisterSavedStateProvider("android:support:fragments")
