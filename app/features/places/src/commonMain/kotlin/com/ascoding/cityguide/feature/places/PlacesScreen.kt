@@ -318,6 +318,14 @@ private fun TopControls(
                     onClick = { searchOpen = true },
                     label = { Icon(SearchIcon, contentDescription = "Поиск") },
                 )
+                val favoritesShown = state.searchText == null && state.selectedFilter == PlaceFilter.FAVORITES
+                ElevatedFilterChip(
+                    selected = favoritesShown,
+                    onClick = { onFilterSelected(PlaceFilter.FAVORITES) },
+                    label = {
+                        Icon(if (favoritesShown) StarIcon else StarBorderIcon, contentDescription = PlaceFilter.FAVORITES.title)
+                    },
+                )
             }
         }
         val chipsScroll = rememberScrollState()
@@ -332,7 +340,8 @@ private fun TopControls(
                     trailingIcon = { Icon(CloseIcon, contentDescription = "Сбросить поиск", Modifier.size(18.dp)) },
                 )
             }
-            PlaceFilter.entries.forEach { filter ->
+            // Избранное — звёздочка рядом с поиском
+            (PlaceFilter.entries - PlaceFilter.FAVORITES).forEach { filter ->
                 ElevatedFilterChip(
                     selected = state.searchText == null && filter == state.selectedFilter,
                     onClick = { onFilterSelected(filter) },
@@ -379,6 +388,10 @@ private fun MapWithList(
     val content = state.content as? PlacesContent.Success
     val places = content?.places.orEmpty()
     var listOpen by rememberSaveable { mutableStateOf(false) }
+    // Другая категория, запрос или радиус — сообщение снова нужно
+    var emptyMessageHidden by rememberSaveable(state.selectedFilter, state.searchText, state.radiusKm, state.content) {
+        mutableStateOf(false)
+    }
     val selected = state.selected
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
@@ -417,8 +430,9 @@ private fun MapWithList(
                 onPlaceSelected(places.find { it.id == id })
                 onCloseRoute()
             },
+            onMapClick = { if (content?.places?.isEmpty() == true) emptyMessageHidden = true },
         )
-        PlacesContentOverlay(state, onRetry)
+        if (!emptyMessageHidden) PlacesContentOverlay(state, onRetry)
         // Чтобы часы и значки системы не сливались с картой
         Spacer(
             Modifier
@@ -463,18 +477,8 @@ private fun MapWithList(
                     )
                 }
                 if (places.isNotEmpty()) {
-                    val truncated = content?.truncated == true
-                    if (truncated) {
-                        Surface(shape = MaterialTheme.shapes.small, shadowElevation = 1.dp) {
-                            Text(
-                                text = "Приблизьте карту, чтобы увидеть все места",
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
                     Button(onClick = { listOpen = true }) {
-                        Text("Списком: ${places.size}" + if (truncated) "+" else "")
+                        Text("Списком: ${places.size}" + if (content?.truncated == true) "+" else "")
                     }
                 }
             }

@@ -42,6 +42,7 @@ import org.maplibre.compose.expressions.dsl.span
 import org.maplibre.compose.expressions.dsl.textOffset
 import org.maplibre.compose.expressions.value.SymbolAnchor
 import org.maplibre.compose.interaction.ClickResult
+import org.maplibre.compose.interaction.MapInteractions
 import org.maplibre.compose.layers.CircleLayer
 import org.maplibre.compose.layers.SymbolLayer
 import org.maplibre.compose.location.LocationState
@@ -92,6 +93,8 @@ internal fun PlacesMap(
     /** Края карты под нашими чипсами и системными панелями. */
     covered: PaddingValues,
     onPlaceClick: (String) -> Unit,
+    /** Нажали на карту мимо мест. */
+    onMapClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -266,6 +269,17 @@ internal fun PlacesMap(
         modifier = modifier.onSizeChanged { mapHeight = with(density) { it.height.toDp() } },
         state = mapState,
         viewportInsets = covered,
+        interactions = MapInteractions {
+            callbacks {
+                click {
+                    // Места и группы забирают свои нажатия раньше
+                    onUnhandled {
+                        onMapClick()
+                        ClickResult.Consume
+                    }
+                }
+            }
+        },
     )
 }
 
