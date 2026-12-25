@@ -8,10 +8,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.OverlayScene
+import androidx.navigation3.scene.Scene
+import androidx.navigation3.scene.SceneStrategy
+import androidx.navigation3.scene.SceneStrategyScope
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import com.ascoding.cityguide.feature.cities.CityPickerSheet
@@ -36,6 +41,26 @@ private val navigationConfig = SavedStateConfiguration {
     }
 }
 
+/**
+ * Экран поверх карты. Обычный переход убирает карту из композиции, и при возврате
+ * она загружается заново — закрытие экрана от этого тормозит.
+ */
+private data class OverMapScene(
+    val entry: NavEntry<NavKey>,
+    override val previousEntries: List<NavEntry<NavKey>>,
+) : OverlayScene<NavKey> {
+    override val key: Any = entry.contentKey
+    override val entries = listOf(entry)
+    override val overlaidEntries = previousEntries
+    override val content = @Composable { entry.Content() }
+}
+
+/** Карта — корень, всё остальное открывается поверх неё. */
+private class OverMapStrategy : SceneStrategy<NavKey> {
+    override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey>? =
+        if (entries.size > 1) OverMapScene(entries.last(), entries.dropLast(1)) else null
+}
+
 @Composable
 fun App() {
     MaterialTheme {
@@ -46,9 +71,13 @@ fun App() {
         // Передаёт место с экрана подробностей на карту
         var routeTo by remember { mutableStateOf<Place?>(null) }
 
+        // Корень не убираем: при двойном нажатии «Закрыть» стек остался бы пустым
+        val goBack: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
+
         NavDisplay(
             backStack = backStack,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = goBack,
+            sceneStrategies = remember { listOf(OverMapStrategy()) },
             entryDecorators = listOf(
                 // Сохранение rememberSaveable-состояния каждого экрана
                 rememberSaveableStateHolderNavEntryDecorator(),
@@ -68,9 +97,9 @@ fun App() {
                     repository = AppContainer.placesRepository,
                     onBuildRoute = { place ->
                         routeTo = place
-                        backStack.removeLastOrNull()
+                        goBack()
                     },
-                    onBack = { backStack.removeLastOrNull() },
+                    onBack = goBack,
                 )
             },
         )

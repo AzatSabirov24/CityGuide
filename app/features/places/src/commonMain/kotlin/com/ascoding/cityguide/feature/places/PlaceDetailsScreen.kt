@@ -34,10 +34,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.compose.AsyncImage
 import com.ascoding.cityguide.feature.places.data.PlacesRepository
 import com.ascoding.cityguide.model.Category
@@ -52,6 +56,10 @@ import com.ascoding.cityguide.model.Place
 @Composable
 fun PlaceDetailsScreen(place: Place, repository: PlacesRepository, onBuildRoute: () -> Unit, onBack: () -> Unit) {
     val uriHandler = LocalUriHandler.current
+    val focusManager = LocalFocusManager.current
+    // Карта остаётся под этим экраном: открытый на ней поиск не должен держать клавиатуру и перехватывать «Назад»
+    LaunchedEffect(Unit) { focusManager.clearFocus() }
+    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), onBackCompleted = onBack)
     var google by remember(place.id) {
         mutableStateOf<GoogleCard>(if (isGoogleCardSupported && place.category != Category.ADDRESS) GoogleCard.Searching else GoogleCard.None)
     }
