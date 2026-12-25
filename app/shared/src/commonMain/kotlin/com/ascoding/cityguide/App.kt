@@ -20,7 +20,6 @@ import androidx.navigation3.scene.SceneStrategyScope
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import com.ascoding.cityguide.feature.cities.CityPickerSheet
-import com.ascoding.cityguide.feature.places.navigation.PlaceDetailsKey
 import com.ascoding.cityguide.feature.places.navigation.PlacesKey
 import com.ascoding.cityguide.feature.places.navigation.placeDetailsEntry
 import com.ascoding.cityguide.feature.places.navigation.placesEntry
@@ -88,13 +87,16 @@ fun App() {
                 placesEntry(
                     repository = AppContainer.placesRepository,
                     routesRepository = AppContainer.routesRepository,
+                    favorites = AppContainer.favorites,
+                    recent = AppContainer.recentPlaces,
                     onChangeCity = { cityPickerOpen = true },
-                    onOpenDetails = { place -> backStack.add(PlaceDetailsKey(place)) },
+                    onOpenDetails = { backStack.add(it) },
                     routeTo = { routeTo },
                     onRouteHandled = { routeTo = null },
                 )
                 placeDetailsEntry(
                     repository = AppContainer.placesRepository,
+                    favorites = AppContainer.favorites,
                     onBuildRoute = { place ->
                         routeTo = place
                         goBack()

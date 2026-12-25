@@ -1,6 +1,7 @@
 package com.ascoding.cityguide.feature.places
 
 import com.ascoding.cityguide.feature.places.data.PlacesRepository
+import com.ascoding.cityguide.feature.places.data.SavedPlaces
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
@@ -43,6 +44,8 @@ class SearchTest {
                     return listOf(Place("node/1", "Место", Category.HOSPITAL, 43.25, 76.96))
                 }
             },
+            SavedPlaces("favorites", null),
+            SavedPlaces("recent", null),
         )
         vm.onFilterSelected(PlaceFilter.BAR)
         advanceUntilIdle()

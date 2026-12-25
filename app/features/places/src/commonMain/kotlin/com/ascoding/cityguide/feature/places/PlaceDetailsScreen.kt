@@ -54,7 +54,14 @@ import com.ascoding.cityguide.model.Place
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlaceDetailsScreen(place: Place, repository: PlacesRepository, onBuildRoute: () -> Unit, onBack: () -> Unit) {
+fun PlaceDetailsScreen(
+    place: Place,
+    repository: PlacesRepository,
+    favorite: Boolean,
+    onFavoriteToggle: () -> Unit,
+    onBuildRoute: () -> Unit,
+    onBack: () -> Unit,
+) {
     val uriHandler = LocalUriHandler.current
     val focusManager = LocalFocusManager.current
     // Карта остаётся под этим экраном: открытый на ней поиск не должен держать клавиатуру и перехватывать «Назад»
@@ -72,7 +79,10 @@ fun PlaceDetailsScreen(place: Place, repository: PlacesRepository, onBuildRoute:
         topBar = {
             TopAppBar(
                 title = { Text(place.kindTitle) },
-                actions = { TextButton(onClick = onBack) { Text("Закрыть") } },
+                actions = {
+                    FavoriteButton(favorite, onFavoriteToggle)
+                    TextButton(onClick = onBack) { Text("Закрыть") }
+                },
             )
         },
     ) { padding ->

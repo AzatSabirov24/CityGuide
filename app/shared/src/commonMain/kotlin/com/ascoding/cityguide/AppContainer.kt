@@ -4,6 +4,8 @@ import com.ascoding.cityguide.core.network.createHttpClient
 import com.ascoding.cityguide.feature.cities.data.CitiesRepository
 import com.ascoding.cityguide.feature.places.data.PlacesRepository
 import com.ascoding.cityguide.feature.places.data.RoutesRepository
+import com.ascoding.cityguide.feature.places.data.SavedPlaces
+import com.russhwolf.settings.Settings
 
 /**
  * Ручной DI на первое время: одна точка, где собираются зависимости.
@@ -15,4 +17,8 @@ internal object AppContainer {
     val citiesRepository: CitiesRepository by lazy { CitiesRepository(httpClient) }
     val placesRepository: PlacesRepository by lazy { PlacesRepository(httpClient) }
     val routesRepository: RoutesRepository by lazy { RoutesRepository(httpClient) }
+
+    private val settings by lazy { runCatching { Settings() }.getOrNull() }
+    val favorites by lazy { SavedPlaces("favorites", settings) }
+    val recentPlaces by lazy { SavedPlaces("recent", settings, limit = 10) }
 }
