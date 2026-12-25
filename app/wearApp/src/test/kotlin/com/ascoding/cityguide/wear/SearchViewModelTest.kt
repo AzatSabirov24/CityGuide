@@ -58,6 +58,22 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun lateLocationSortsFoundPlacesOnce() {
+        vm.search("Magnum")
+        vm.onLocation(here)
+        assertEquals(listOf(close.id, far.id), foundIds())
+        vm.onLocation(GeoPoint(far.lat, far.lon))
+        assertEquals(listOf(close.id, far.id), foundIds())
+    }
+
+    @Test
+    fun showsEverythingFound() {
+        answer = { List(500) { far.copy(id = "node/$it") } }
+        vm.search("кафе")
+        assertEquals(500, foundIds().size)
+    }
+
+    @Test
     fun failureCanBeRetriedAndBlankTextIsIgnored() {
         vm.search("  ")
         assertEquals(SearchState.Idle, vm.state.value)

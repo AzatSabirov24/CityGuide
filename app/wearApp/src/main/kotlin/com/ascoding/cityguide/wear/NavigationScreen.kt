@@ -119,7 +119,13 @@ private fun Status(content: RouteContent, onRetry: () -> Unit, modifier: Modifie
         .padding(horizontal = 10.dp, vertical = 4.dp)
     when (content) {
         RouteContent.Loading -> CircularProgressIndicator(label.size(24.dp))
-        is RouteContent.Success -> Text(content.summary, label, style = MaterialTheme.typography.labelMedium)
+        is RouteContent.Success -> Text(
+            // Круглый экран сверху узкий: «2 ч 35 мин · 10,4 км» в одну строку не помещается
+            text = content.summary.replace(" · ", "\n"),
+            style = MaterialTheme.typography.labelMedium,
+            textAlign = TextAlign.Center,
+            modifier = label,
+        )
         is RouteContent.Error -> {
             Text(
                 text = content.message,

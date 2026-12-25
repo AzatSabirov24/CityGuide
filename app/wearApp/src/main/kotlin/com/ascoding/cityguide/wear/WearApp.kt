@@ -31,6 +31,11 @@ fun WearApp(searchViewModel: SearchViewModel, routeViewModel: RouteViewModel, on
             requestLocation()
         }
     }
+    val searchFor = { text: String ->
+        searchViewModel.search(text)
+        // При запуске могли не определить, например в помещении
+        if (!searchViewModel.hasLocation) requestLocation()
+    }
     val navigateTo = { place: Place ->
         routeViewModel.onRouteClick(place)
         routeViewModel.onFollowingChanged(true)
@@ -41,7 +46,7 @@ fun WearApp(searchViewModel: SearchViewModel, routeViewModel: RouteViewModel, on
         AppScaffold {
             when (val current = route) {
                 null -> SwipeToDismissBox(onDismissed = onExit) { isBackground ->
-                    if (!isBackground) SearchScreen(search, searchViewModel::search, navigateTo)
+                    if (!isBackground) SearchScreen(search, searchFor, navigateTo)
                 }
                 else -> NavigationScreen(
                     route = current,

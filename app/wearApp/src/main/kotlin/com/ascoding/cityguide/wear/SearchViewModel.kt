@@ -30,10 +30,17 @@ class SearchViewModel(private val repository: PlacesRepository) : ViewModel() {
     val state: StateFlow<SearchState> = _state.asStateFlow()
 
     private var here: GeoPoint? = null
+    val hasLocation: Boolean get() = here != null
     private var job: Job? = null
 
     fun onLocation(location: GeoPoint?) {
-        if (location != null) here = location
+        if (location == null) return
+        here = location
+        // Нашли раньше, чем узнали, где мы: сортируем заново. Потом не трогаем, чтобы список не прыгал под пальцем
+        val found = _state.value as? SearchState.Found ?: return
+        if (found.places.any { it.distanceMeters == null }) {
+            _state.value = found.copy(places = arrange(found.places.map(FoundPlace::place), found.query))
+        }
     }
 
     fun search(text: String) {
@@ -58,13 +65,11 @@ class SearchViewModel(private val repository: PlacesRepository) : ViewModel() {
         val found = places.map { place ->
             FoundPlace(place, here?.distanceMetersTo(GeoPoint(place.lat, place.lon))?.toInt())
         }
-        val sorted = if (query.any(Char::isDigit)) found else found.sortedBy { it.distanceMeters ?: 0 }
-        return sorted.take(MAX_RESULTS)
+        return if (query.any(Char::isDigit)) found else found.sortedBy { it.distanceMeters ?: 0 }
     }
 
     private companion object {
         // ponytail: пока в базе только Алматы; с другими городами брать ближайший к пользователю
         const val CITY_ID = "almaty"
-        const val MAX_RESULTS = 20
     }
 }
