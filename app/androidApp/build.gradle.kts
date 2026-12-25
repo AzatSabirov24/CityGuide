@@ -13,6 +13,7 @@ kotlin {
 }
 dependencies {
     implementation(project(":app:shared"))
+    implementation(project(":app:core:network"))
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.fragment)

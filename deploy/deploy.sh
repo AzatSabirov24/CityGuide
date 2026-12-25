@@ -6,6 +6,15 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+# На сервер попадает только проверенный код: main, без локальных правок, как на GitHub
+[ "$(git branch --show-current)" = main ] || { echo "Выкладываем только из main: git switch main" >&2; exit 1; }
+[ -z "$(git status --porcelain)" ] || { echo "Есть незакоммиченные изменения:" >&2; git status --short >&2; exit 1; }
+git fetch -q origin main
+[ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ] || {
+  echo "Локальный main отличается от GitHub: сделайте git pull, а свои коммиты проведите через PR" >&2
+  exit 1
+}
+
 HOST=${DEPLOY_HOST:-$(sed -n 's/^DEPLOY_HOST=//p' local.properties 2>/dev/null | tr -d '[:space:]')}
 [ -n "$HOST" ] || { echo "Укажите сервер: DEPLOY_HOST=root@IP в local.properties или в окружении" >&2; exit 1; }
 DIR=/opt/cityguide
