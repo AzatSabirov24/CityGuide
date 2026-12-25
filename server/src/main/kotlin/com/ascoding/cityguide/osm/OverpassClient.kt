@@ -14,7 +14,8 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.net.SocketException
+import java.io.IOException
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import org.slf4j.LoggerFactory
@@ -41,7 +42,8 @@ data class OsmElement(
 data class OsmCenter(val lat: Double, val lon: Double)
 
 class OverpassClient(
-    private val endpoint: String = DEFAULT_ENDPOINT,
+    private val endpoints: List<String> = PUBLIC_ENDPOINTS,
+    private val initialRetryDelay: Duration = 15.seconds,
 ) : AutoCloseable {
 
     private val client = HttpClient(CIO) {
@@ -61,40 +63,45 @@ class OverpassClient(
 
     /**
      * Публичный Overpass часто перегружен и отвечает 429/502/504, бывают и обрывы связи.
-     * Повторяем с экспоненциальной задержкой: 15 с, 30 с, 60 с.
+     * Повторяем с экспоненциальной задержкой: 15 с, 30 с, 60 с, — каждый раз на следующем сервере по кругу.
      */
     suspend fun query(overpassQl: String): OverpassResponse {
-        var delayBetweenAttempts = INITIAL_RETRY_DELAY
+        var delayBetweenAttempts = initialRetryDelay
         repeat(MAX_ATTEMPTS - 1) { attempt ->
+            val endpoint = endpoints[attempt % endpoints.size]
             try {
-                return execute(overpassQl)
+                return execute(endpoint, overpassQl)
             } catch (e: Exception) {
                 val reason = when {
                     e is ResponseException && e.response.status.value in RETRYABLE_STATUSES -> e.response.status
-                    e is SocketException -> "нет соединения"
+                    // Обрыв связи или перегруженный сервер так и не ответил
+                    e is IOException -> e.toString()
                     else -> throw e
                 }
                 log.warn(
-                    "Overpass: {}, попытка {} из {}, повтор через {}",
-                    reason, attempt + 1, MAX_ATTEMPTS, delayBetweenAttempts,
+                    "{}: {}, попытка {} из {}, повтор через {}",
+                    endpoint, reason, attempt + 1, MAX_ATTEMPTS, delayBetweenAttempts,
                 )
                 delay(delayBetweenAttempts)
                 delayBetweenAttempts *= 2
             }
         }
-        return execute(overpassQl)
+        return execute(endpoints[(MAX_ATTEMPTS - 1) % endpoints.size], overpassQl)
     }
 
-    private suspend fun execute(overpassQl: String): OverpassResponse =
+    private suspend fun execute(endpoint: String, overpassQl: String): OverpassResponse =
         client.submitForm(endpoint, parameters { append("data", overpassQl) }).body()
 
     override fun close() = client.close()
 
     companion object {
-        const val DEFAULT_ENDPOINT = "https://overpass-api.de/api/interpreter"
+        /** Основной сервер и запасной с теми же данными. */
+        val PUBLIC_ENDPOINTS = listOf(
+            "https://overpass-api.de/api/interpreter",
+            "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+        )
 
         private const val MAX_ATTEMPTS = 4
-        private val INITIAL_RETRY_DELAY = 15.seconds
         private val RETRYABLE_STATUSES = setOf(429, 502, 503, 504)
         private val log = LoggerFactory.getLogger(OverpassClient::class.java)
     }
