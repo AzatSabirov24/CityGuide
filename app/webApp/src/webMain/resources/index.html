@@ -15,6 +15,12 @@
                               repeatCount="indefinite"/>
         </circle>
     </svg>
+    <script>
+        // Щипок мимо карты (по чипсам, кнопкам) увеличивал бы всю страницу, и панели уезжали бы за край.
+        // Масштаб через Ctrl/Cmd и +/- продолжает работать
+        addEventListener("wheel", e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+        addEventListener("gesturestart", e => e.preventDefault()); // то же в Safari
+    </script>
     <script type="application/javascript" src="webApp.js"></script>
 </body>
 </html>
