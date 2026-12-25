@@ -3,7 +3,7 @@ package com.ascoding.cityguide.feature.places
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
-/** Карточка есть только в приложениях для Android и iOS, и только если при сборке был ключ Google. */
+/** Карточка есть в Android, iOS и на сайте, и только если при сборке был ключ Google. */
 internal expect val isGoogleCardSupported: Boolean
 
 /**

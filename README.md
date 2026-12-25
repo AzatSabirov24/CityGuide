@@ -48,7 +48,8 @@ Walking routes come from our own OSRM (`routing/`), which crosses big roads only
 `routing/build.sh` to refresh the map. Without it, outside Almaty and for cars the server uses the public OSRM.
 
 Ratings, photos and reviews are shown by the Google Places UI Kit card. It needs `GOOGLE_PLACES_KEY` in
-`local.properties`; without the key the apps show only our own data.
+`local.properties`; without the key the apps show only our own data. The website needs its own
+`GOOGLE_WEB_KEY`: visitors can see it, so restrict it to the site address, Maps JavaScript API and Places UI Kit.
 
 Server tests use Testcontainers, so Docker must be running.
 
