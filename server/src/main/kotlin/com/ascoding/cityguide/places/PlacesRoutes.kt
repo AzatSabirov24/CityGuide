@@ -7,7 +7,6 @@ import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.GeoCircle
 import com.ascoding.cityguide.model.GeoPoint
-import com.ascoding.cityguide.model.Place
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
@@ -35,6 +34,15 @@ fun Route.placesRoutes(places: PlacesRepository, cities: CitiesRepository, addre
         when (val googleId = places.findPlace(id)?.let { google.findId(it) }) {
             null -> call.respond(HttpStatusCode.NoContent)
             else -> call.respondText(googleId)
+        }
+    }
+
+    get(ApiContract.BUILDING_PATH) {
+        val point = call.request.queryParameters[ApiContract.PARAM_AT]?.let(GeoPoint::parseOrNull)
+            ?: return@get call.respond(HttpStatusCode.BadRequest, "Invalid ${ApiContract.PARAM_AT}, expected lon,lat")
+        when (val building = addressesOrNull { addresses.findBuilding(point) }) {
+            null -> call.respond(HttpStatusCode.BadGateway, "Address search is unavailable")
+            else -> call.respond(building)
         }
     }
 
@@ -90,7 +98,7 @@ fun Route.placesRoutes(places: PlacesRepository, cities: CitiesRepository, addre
         // С bbox клиент догружает карту по кускам: адреса он уже получил первым запросом
         if (text == null || categories != null || bbox != null || isPlaceType(text)) return@get call.respond(found)
 
-        val foundAddresses = addresses.searchOrNull(text, area, withOrganizations = found.isEmpty())
+        val foundAddresses = addressesOrNull { addresses.search(text, area, withOrganizations = found.isEmpty()) }
             ?.filter { address -> found.none { it.id == address.id } }
             ?.filter { near == null || near.center.distanceMetersTo(GeoPoint(it.lat, it.lon)) <= near.radiusMeters }
         when {
@@ -106,9 +114,9 @@ fun Route.placesRoutes(places: PlacesRepository, cities: CitiesRepository, addre
 }
 
 /** null, если сервис адресов не ответил: места из базы показываем и без него. */
-private suspend fun AddressFinder.searchOrNull(text: String, area: BoundingBox, withOrganizations: Boolean): List<Place>? =
+private suspend fun <T : Any> addressesOrNull(request: suspend () -> T): T? =
     try {
-        withTimeoutOrNull(ADDRESS_TIMEOUT) { search(text, area, withOrganizations) }
+        withTimeoutOrNull(ADDRESS_TIMEOUT) { request() }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

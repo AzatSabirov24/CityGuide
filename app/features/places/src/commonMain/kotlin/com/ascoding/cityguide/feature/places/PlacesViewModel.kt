@@ -54,6 +54,8 @@ data class PlacesUiState(
     val content: PlacesContent = PlacesContent.Loading,
     /** Место с открытой карточкой; его может не быть в [content], если карту сдвинули или оно из недавних. */
     val selected: Place? = null,
+    /** Нажали на здание и ждём его адрес. */
+    val findingAddress: Boolean = false,
     val favorites: List<Place> = emptyList(),
     /** Что недавно искали в этом городе. */
     val recent: List<Place> = emptyList(),
@@ -79,6 +81,7 @@ class PlacesViewModel(
     private var loadJob: Job? = null
     private var locationTimeoutJob: Job? = null
     private var focusTimeoutJob: Job? = null
+    private var addressJob: Job? = null
     private var focusWhenFound = false
 
     /** Что сейчас видно на карте; null, пока карты нет. */
@@ -110,16 +113,30 @@ class PlacesViewModel(
     /** null — карточку закрыли. */
     fun onPlaceSelected(place: Place?) {
         if (place != null && _state.value.searchText != null) recent.add(city.id, place)
-        _state.update { it.copy(selected = place) }
+        addressJob?.cancel()
+        _state.update { it.copy(selected = place, findingAddress = false) }
+    }
+
+    fun onBuildingClick(point: GeoPoint) {
+        addressJob?.cancel()
+        _state.update { it.copy(selected = null, findingAddress = true) }
+        addressJob = viewModelScope.launch {
+            val building = repository.findBuilding(point) ?: Place(
+                "point/${point.toQueryValue()}", "Здание", Category.ADDRESS, point.lat, point.lon,
+                address = "не удалось узнать адрес", kind = "building",
+            )
+            _state.update { it.copy(selected = building, findingAddress = false) }
+        }
     }
 
     /** Место из подсказок поиска. */
     fun onRecentSelected(place: Place) {
+        addressJob?.cancel()
         recent.add(city.id, place)
         _state.update {
             // К новому месту карта переходит сама, а к уже открытому её надо вернуть
             val opened = it.selected?.id == place.id
-            it.copy(selected = place, focusTarget = if (opened) GeoPoint(place.lat, place.lon) else it.focusTarget)
+            it.copy(selected = place, findingAddress = false, focusTarget = if (opened) GeoPoint(place.lat, place.lon) else it.focusTarget)
         }
     }
 

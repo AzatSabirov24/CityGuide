@@ -1,5 +1,6 @@
 package com.ascoding.cityguide.cities
 
+import com.ascoding.cityguide.model.GeoPoint
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.java.Java
@@ -8,6 +9,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpHeaders
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.delay
@@ -36,7 +38,14 @@ class NominatimClient {
     private val mutex = Mutex()
     private var nextRequestAt = TimeSource.Monotonic.markNow()
 
-    internal suspend fun request(path: String, vararg params: Pair<String, String>): List<NominatimPlace> {
+    internal suspend fun request(path: String, vararg params: Pair<String, String>): List<NominatimPlace> =
+        send(path, *params).body()
+
+    /** Ближайший к точке дом, а если домов рядом нет — улица или район. */
+    internal suspend fun reverse(point: GeoPoint): NominatimPlace =
+        send("reverse", "lat" to "${point.lat}", "lon" to "${point.lon}", "layer" to "address").body()
+
+    private suspend fun send(path: String, vararg params: Pair<String, String>): HttpResponse {
         mutex.withLock {
             delay(-nextRequestAt.elapsedNow())
             nextRequestAt = TimeSource.Monotonic.markNow() + 1.seconds
@@ -47,6 +56,6 @@ class NominatimClient {
             parameter("accept-language", "ru")
             parameter("namedetails", 1)
             parameter("addressdetails", 1)
-        }.body()
+        }
     }
 }

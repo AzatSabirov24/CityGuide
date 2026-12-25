@@ -176,6 +176,7 @@ internal fun PlacesRoute(
         },
         onRecentClear = viewModel::onRecentClear,
         onPlaceSelected = viewModel::onPlaceSelected,
+        onBuildingClick = viewModel::onBuildingClick,
         onFavoriteToggle = viewModel::onFavoriteToggle,
         onResultsShown = viewModel::onResultsShown,
         onAreaVisible = viewModel::onAreaVisible,
@@ -215,6 +216,7 @@ fun PlacesScreen(
     onRecentClear: () -> Unit,
     /** null — карточку закрыли. */
     onPlaceSelected: (Place?) -> Unit,
+    onBuildingClick: (GeoPoint) -> Unit,
     onFavoriteToggle: (Place) -> Unit,
     onResultsShown: () -> Unit,
     onAreaVisible: (BoundingBox) -> Unit,
@@ -255,7 +257,8 @@ fun PlacesScreen(
             // Карта занимает весь экран, отступы нужны только тому, что лежит поверх неё
             MapWithList(
                 city, state, route, location, padding, controls, onBuildRoute, onTravelModeSelected, onCloseRoute, onFollowingChanged,
-                onMyLocationClick, onFocused, onPlaceSelected, onFavoriteToggle, onResultsShown, onAreaVisible, onRetry, onOpenDetails,
+                onMyLocationClick, onFocused, onPlaceSelected, onBuildingClick, onFavoriteToggle, onResultsShown, onAreaVisible, onRetry,
+                onOpenDetails,
             )
         } else {
             Column(Modifier.padding(padding).fillMaxSize()) {
@@ -379,6 +382,7 @@ private fun MapWithList(
     onMyLocationClick: () -> Unit,
     onFocused: (GeoPoint) -> Unit,
     onPlaceSelected: (Place?) -> Unit,
+    onBuildingClick: (GeoPoint) -> Unit,
     onFavoriteToggle: (Place) -> Unit,
     onResultsShown: () -> Unit,
     onAreaVisible: (BoundingBox) -> Unit,
@@ -431,6 +435,8 @@ private fun MapWithList(
                 onCloseRoute()
             },
             onMapClick = { if (content?.places?.isEmpty() == true) emptyMessageHidden = true },
+            // Здания занимают почти всю карту: случайное нажатие не должно сбрасывать маршрут
+            onBuildingClick = { if (route == null) onBuildingClick(it) },
         )
         if (!emptyMessageHidden) PlacesContentOverlay(state, onRetry)
         // Чтобы часы и значки системы не сливались с картой
@@ -466,6 +472,7 @@ private fun MapWithList(
                     onClose = onCloseRoute,
                 )
             } else {
+                if (state.findingAddress) FindingAddressCard(onClose = { onPlaceSelected(null) })
                 selected?.let {
                     PlaceCard(
                         place = it,
@@ -531,6 +538,21 @@ private fun PlacesContentOverlay(state: PlacesUiState, onRetry: () -> Unit) {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun FindingAddressCard(onClose: () -> Unit) {
+    ElevatedCard(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(start = 16.dp),
+        ) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            Text("Определяем адрес…", Modifier.weight(1f))
+            IconButton(onClick = onClose) { Icon(CloseIcon, contentDescription = "Закрыть") }
         }
     }
 }

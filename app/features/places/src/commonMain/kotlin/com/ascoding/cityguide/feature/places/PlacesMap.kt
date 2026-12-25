@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.ascoding.cityguide.model.BoundingBox as VisibleArea
@@ -47,6 +48,7 @@ import org.maplibre.compose.layers.CircleLayer
 import org.maplibre.compose.layers.SymbolLayer
 import org.maplibre.compose.location.LocationState
 import org.maplibre.compose.map.LocalMapState
+import org.maplibre.compose.map.MapState
 import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.rememberMapState
 import org.maplibre.compose.sources.GeoJsonData
@@ -64,6 +66,9 @@ internal expect val isMapSupported: Boolean
 
 /** Бесплатные векторные карты на данных OSM, без ключа API. */
 internal const val MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
+
+/** Слои зданий в [MAP_STYLE]: плоские издалека и объёмные вблизи. */
+private val buildingLayers = setOf("building", "building-3d")
 
 /** Сервер стиля отдаёт только шрифты Noto Sans. */
 private val mapFont = listOf("Noto Sans Regular")
@@ -93,8 +98,9 @@ internal fun PlacesMap(
     /** Края карты под нашими чипсами и системными панелями. */
     covered: PaddingValues,
     onPlaceClick: (String) -> Unit,
-    /** Нажали на карту мимо мест. */
+    /** Нажали на карту мимо мест, в том числе на здание. */
     onMapClick: () -> Unit,
+    onBuildingClick: (GeoPoint) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -273,8 +279,9 @@ internal fun PlacesMap(
             callbacks {
                 click {
                     // Места и группы забирают свои нажатия раньше
-                    onUnhandled {
+                    onUnhandled { event ->
                         onMapClick()
+                        scope.launch { mapState.findBuilding(event.screenOffset)?.let(onBuildingClick) }
                         ClickResult.Consume
                     }
                 }
@@ -282,6 +289,18 @@ internal fun PlacesMap(
         },
     )
 }
+
+/** Точка на здании под пальцем или совсем рядом: дома узкие, а промежутки между ними ещё уже. */
+private suspend fun MapState.findBuilding(tap: DpOffset): GeoPoint? {
+    val steps = listOf(0.dp, -BUILDING_HIT_PADDING, BUILDING_HIT_PADDING)
+    val hit = steps.flatMap { x -> steps.map { y -> DpOffset(tap.x + x, tap.y + y) } }
+        .firstOrNull { queryRenderedFeatures(it, buildingLayers).isNotEmpty() } ?: return null
+    // Адрес спрашиваем для точки на самом здании, иначе он оказался бы «рядом»
+    val position = viewport?.positionFromScreenLocation(hit)?.takeIf { it.longitude in -180.0..180.0 }
+    return position?.let { GeoPoint(lat = it.latitude, lon = it.longitude) }
+}
+
+private val BUILDING_HIT_PADDING = 8.dp
 
 /** Около 300 м, в градусах. */
 private const val RESULTS_MARGIN = 0.003

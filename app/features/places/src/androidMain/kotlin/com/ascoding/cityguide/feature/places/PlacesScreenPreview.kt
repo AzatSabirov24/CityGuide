@@ -28,6 +28,7 @@ private fun PlacesScreenPreview() {
         onRecentSelected = {},
         onRecentClear = {},
         onPlaceSelected = {},
+        onBuildingClick = {},
         onFavoriteToggle = {},
         onResultsShown = {},
         onAreaVisible = {},

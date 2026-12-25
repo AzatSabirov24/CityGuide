@@ -109,6 +109,15 @@ class ApplicationTest {
     }
 
     @Test
+    fun `building is found by point, errors are mapped to status codes`() = apiTest { client ->
+        suspend fun building(at: String) = client.get(ApiContract.BUILDING_PATH) { parameter(ApiContract.PARAM_AT, at) }
+
+        assertEquals("way/10", building("76.9468,43.2419").body<Place>().id)
+        assertEquals(HttpStatusCode.BadRequest, building("76.9468").status)
+        assertEquals(HttpStatusCode.BadGateway, building("0,0").status)
+    }
+
+    @Test
     fun `places are filtered by bbox`() = apiTest { client ->
         val places = client.get(ApiContract.PLACES_PATH) {
             parameter(ApiContract.PARAM_CITY_ID, "almaty")
@@ -220,6 +229,9 @@ private object FakeAddressFinder : AddressFinder {
     override suspend fun search(query: String, area: BoundingBox, withOrganizations: Boolean): List<Place> =
         if (query in setOf("офейн", "сбой")) error("Nominatim упал")
         else listOf(Place("way/10", "проспект Абая, 10", Category.ADDRESS, 43.2419, 76.9468))
+
+    override suspend fun findBuilding(point: GeoPoint): Place =
+        if (point.lon == 0.0) error("Nominatim упал") else search("", BoundingBox(0.0, 0.0, 1.0, 1.0), false).first()
 }
 
 private object FakeRouteService : RouteService {
