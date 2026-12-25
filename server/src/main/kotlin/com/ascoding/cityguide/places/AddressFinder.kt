@@ -15,6 +15,9 @@ interface AddressFinder {
      * [withOrganizations] — ещё и организации с таким названием, если в нашей базе ничего нет.
      */
     suspend fun search(query: String, area: BoundingBox, withOrganizations: Boolean): List<Place>
+
+    /** Здание, на которое нажали на карте. */
+    suspend fun findBuilding(point: GeoPoint): Place
 }
 
 class NominatimAddressFinder(private val nominatim: NominatimClient) : AddressFinder {
@@ -40,6 +43,8 @@ class NominatimAddressFinder(private val nominatim: NominatimClient) : AddressFi
         ).also { cache[text to area] = it }
         return toAddresses(found, text, withOrganizations)
     }
+
+    override suspend fun findBuilding(point: GeoPoint): Place = nominatim.reverse(point).toBuilding(point)
 
     private companion object {
         const val CACHE_SIZE = 500
@@ -105,4 +110,36 @@ private fun NominatimPlace.toAddress(query: String, withOrganizations: Boolean):
         withOrganizations && name.contains(query, ignoreCase = true) -> place(name, houseAddress ?: road, "building")
         else -> null
     }
+}
+
+/** Адрес бывает не контуром дома, а отдельной точкой внутри него или у входа. */
+private const val ADDRESS_NODE_METERS = 30
+
+/**
+ * Nominatim знает только здания с адресом или названием, а вместо остальных отдаёт соседние:
+ * чужой адрес за свой не выдаём.
+ */
+internal fun NominatimPlace.toBuilding(point: GeoPoint): Place {
+    val isNode = osmType == "node"
+    // У точки внутри дома может быть название магазина, а нажали на дом
+    val ownName = name.takeIf { it.isNotBlank() && !isNode }
+    val isHere = when {
+        houseAddress == null && (category != "building" || ownName == null) -> false
+        isNode -> point.distanceMetersTo(GeoPoint(lat, lon)) <= ADDRESS_NODE_METERS
+        else -> {
+            val (south, north, west, east) = boundingbox
+            point.lat in south..north && point.lon in west..east
+        }
+    }
+    if (isHere) {
+        return Place(
+            "$osmType/$osmId", ownName ?: houseAddress!!, Category.ADDRESS, lat, lon,
+            address = if (ownName != null) houseAddress else district, kind = "building",
+        )
+    }
+    val nearest = houseAddress ?: address["road"]
+    return Place(
+        "point/${point.toQueryValue()}", "Здание без адреса", Category.ADDRESS, point.lat, point.lon,
+        address = nearest?.let { "рядом: $it" } ?: district, kind = "building",
+    )
 }

@@ -1,6 +1,7 @@
 package com.ascoding.cityguide.places
 
 import com.ascoding.cityguide.cities.NominatimPlace
+import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -72,5 +73,27 @@ class AddressFinderTest {
             listOf("проспект Достык, 56" to "Коктем"),
             toAddresses(palace, "Достык 56", withOrganizations = false).titles(),
         )
+    }
+
+    @Test
+    fun `neighbour's address is not shown as the address of the tapped building`() {
+        val road = "проспект Абая"
+        val box = listOf(43.239, 43.241, 76.939, 76.941)
+        val inside = GeoPoint(43.2401, 76.9401)
+        val outside = GeoPoint(43.2420, 76.9401)
+        fun titles(source: NominatimPlace, point: GeoPoint) = source.toBuilding(point).let { it.name to it.address }
+
+        val house = found("building", "apartments", "", road, "10").copy(boundingbox = box)
+        assertEquals("$road, 10" to "Коктем", titles(house, inside))
+        assertEquals("Здание без адреса" to "рядом: $road, 10", titles(house, outside))
+        assertEquals("Колледж" to "$road, 10", titles(house.copy(name = "Колледж"), inside))
+
+        val shop = found("shop", "grocery", "CU", road, "10").copy(osmType = "node")
+        assertEquals("$road, 10" to "Коктем", titles(shop, inside))
+        assertEquals("Здание без адреса" to "рядом: $road, 10", titles(shop, outside))
+
+        // Точка почти всегда внутри рамки длинной улицы
+        val street = found("highway", "primary", road, road).copy(boundingbox = box)
+        assertEquals("Здание без адреса" to "рядом: $road", titles(street, inside))
     }
 }

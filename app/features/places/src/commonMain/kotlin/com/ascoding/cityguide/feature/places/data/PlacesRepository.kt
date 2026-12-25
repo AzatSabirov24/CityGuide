@@ -4,6 +4,7 @@ import com.ascoding.cityguide.api.ApiContract
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.GeoCircle
+import com.ascoding.cityguide.model.GeoPoint
 import com.ascoding.cityguide.model.Place
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -27,6 +28,9 @@ interface PlacesRepository {
 
     /** ID места в Google для карточки с рейтингом и фото; null, если его там нет или сервер не ответил. */
     suspend fun findGoogleId(place: Place): String? = null
+
+    /** Здание с адресом в точке карты; null, если узнать адрес не удалось. */
+    suspend fun findBuilding(point: GeoPoint): Place? = null
 
     companion object {
         /** Больше на карте не разглядеть, а ответ и так около 400 КБ. */
@@ -63,6 +67,15 @@ internal class RemotePlacesRepository(
         throw e
     } catch (_: Exception) {
         // Карточка — дополнение: без неё показываем свои данные
+        null
+    }
+
+    override suspend fun findBuilding(point: GeoPoint): Place? = try {
+        client.get(ApiContract.BUILDING_PATH) { parameter(ApiContract.PARAM_AT, point.toQueryValue()) }.body<Place>()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Маршрут можно построить и без адреса
         null
     }
 }

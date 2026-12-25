@@ -36,6 +36,10 @@ object ApiContract {
     const val GOOGLE_PLACE_PATH = "/places/google"
     const val PARAM_ID = "id"
 
+    /** GET /places/building?at=lon,lat — здание в этой точке с адресом; 502, если сервис адресов не ответил. */
+    const val BUILDING_PATH = "/places/building"
+    const val PARAM_AT = "at"
+
     /** GET /route?from=lon,lat&to=lon,lat&mode=foot — маршрут; 404, если его нет. */
     const val ROUTE_PATH = "/route"
     const val PARAM_FROM = "from"
