@@ -1,5 +1,5 @@
 # Бэкенд CityGuide на сервере: база, пешие маршруты, Ktor-сервер и Caddy с HTTPS.
-# Лежит в /opt/cityguide рядом с .env, server.jar и routing/. Обновляет deploy/deploy.sh.
+# Лежит в /opt/cityguide рядом с .env, server.jar, site/ и routing/. Обновляет deploy/deploy.sh.
 # Наружу открыт только Caddy (80 и 443), остальные сервисы видят друг друга по именам.
 services:
   db:
@@ -48,6 +48,7 @@ services:
       DOMAIN: ${DOMAIN:?Задайте DOMAIN в .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site:/srv/site:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:

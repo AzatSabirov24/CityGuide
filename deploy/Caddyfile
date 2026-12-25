@@ -1,5 +1,16 @@
 # Caddy сам получает и продлевает сертификат Let's Encrypt для DOMAIN из .env
 {$DOMAIN} {
 	encode gzip
-	reverse_proxy server:8080
+	root * /srv/site
+
+	# Сайт и API на одном адресе: есть такой файл — это сайт, иначе запрос идёт серверу
+	@site file {path} {path}index.html
+	handle @site {
+		# Имена части файлов не меняются от сборки к сборке: браузер каждый раз сверяет версию
+		header Cache-Control no-cache
+		file_server
+	}
+	handle {
+		reverse_proxy server:8080
+	}
 }
