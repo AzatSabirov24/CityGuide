@@ -17,23 +17,29 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * Свободные фото из Wikimedia Commons по тегам OSM wikimedia_commons и wikidata.
  * Тег image не берём: там ссылки на чужие сайты, фото с которых нельзя использовать.
  */
-class WikimediaPhotos : AutoCloseable {
+class WikimediaPhotos(
+    private val wikidata: String = "https://www.wikidata.org/w/api.php",
+    private val requestTimeout: Duration = 30.seconds,
+    private val retryDelay: Duration = 10.seconds,
+) : AutoCloseable {
 
     private val client = HttpClient(Java) {
         install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
-        install(HttpTimeout) { requestTimeoutMillis = 30.seconds.inWholeMilliseconds }
         defaultRequest { headers.append(HttpHeaders.UserAgent, "CityGuide-pet-project/0.1") }
         install(HttpRequestRetry) {
             retryIf(maxRetries = 5) { _, response -> response.status.value == 429 || response.status.value >= 500 }
             // Учитывает Retry-After, иначе 10, 20, 40 с…
-            exponentialDelay(base = 2.0, baseDelayMs = 10_000, maxDelayMs = 60_000)
+            exponentialDelay(base = 2.0, baseDelayMs = retryDelay.inWholeMilliseconds, maxDelayMs = 60_000)
         }
+        // Обязательно после HttpRequestRetry: иначе паузы между повторами съедают таймаут запроса
+        install(HttpTimeout) { requestTimeoutMillis = requestTimeout.inWholeMilliseconds }
         expectSuccess = true
     }
 
@@ -46,7 +52,7 @@ class WikimediaPhotos : AutoCloseable {
         }.toMap()
 
         val itemFiles = items.values.distinct().chunked(MAX_TITLES).flatMap { ids ->
-            query<WikidataResponse>(WIKIDATA, "action" to "wbgetentities", "ids" to ids.joinToString("|"), "props" to "claims")
+            query<WikidataResponse>(wikidata, "action" to "wbgetentities", "ids" to ids.joinToString("|"), "props" to "claims")
                 .entities.mapNotNull { (id, entity) -> entity.image()?.let { id to it } }
         }.toMap()
         val allFiles = files + items.mapNotNull { (id, item) -> itemFiles[item]?.let { id to it } }
@@ -74,7 +80,6 @@ class WikimediaPhotos : AutoCloseable {
     override fun close() = client.close()
 
     private companion object {
-        const val WIKIDATA = "https://www.wikidata.org/w/api.php"
         const val COMMONS = "https://commons.wikimedia.org/w/api.php"
         const val MAX_TITLES = 50
         val wikidataId = Regex("Q[0-9]+")
