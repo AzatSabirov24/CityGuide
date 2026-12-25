@@ -1,6 +1,7 @@
 package com.ascoding.cityguide.feature.places
 
 import com.ascoding.cityguide.feature.places.data.PlacesRepository
+import com.ascoding.cityguide.feature.places.data.SavedPlaces
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
@@ -44,6 +45,8 @@ class VisibleAreaTest {
                 return List(minOf(count, PlacesRepository.LIMIT)) { Place("node/$it", "Место", Category.CAFE, 13.71, 100.51) }
             }
         },
+        SavedPlaces("favorites", null),
+        SavedPlaces("recent", null),
     )
 
     @Test

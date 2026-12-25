@@ -12,8 +12,13 @@ kotlin {
             // Фото мест
             implementation(libs.coil.compose)
             implementation(libs.coil.networkKtor)
+            // Избранное и недавние места
+            implementation(libs.multiplatform.settings)
         }
-        commonTest.dependencies { implementation(libs.kotlinx.coroutinesTest) }
+        commonTest.dependencies {
+            implementation(libs.kotlinx.coroutinesTest)
+            implementation(libs.multiplatform.settings.test)
+        }
         androidMain.dependencies {
             // Запрос разрешения на геолокацию
             implementation(libs.androidx.activity.compose)

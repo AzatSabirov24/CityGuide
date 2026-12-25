@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ascoding.cityguide.api.ApiContract
 import com.ascoding.cityguide.feature.places.data.PlacesRepository
+import com.ascoding.cityguide.feature.places.data.SavedPlaces
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
@@ -22,6 +23,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Чипсы на карте; остальные категории находятся через поиск. */
 enum class PlaceFilter(val title: String, val categories: List<Category>) {
+    /** Места с устройства, а не с сервера. */
+    FAVORITES("Избранное", emptyList()),
     EAT("Еда", listOf(Category.CAFE, Category.FOOD, Category.FAST_FOOD)),
     BAR("Бары", listOf(Category.BAR)),
     SIGHT("Интересное", listOf(Category.SIGHT)),
@@ -49,6 +52,11 @@ data class PlacesUiState(
     val focusTarget: GeoPoint? = null,
     val locationFailed: Boolean = false,
     val content: PlacesContent = PlacesContent.Loading,
+    /** Место с открытой карточкой; его может не быть в [content], если карту сдвинули или оно из недавних. */
+    val selected: Place? = null,
+    val favorites: List<Place> = emptyList(),
+    /** Что недавно искали в этом городе. */
+    val recent: List<Place> = emptyList(),
 )
 
 sealed interface PlacesContent {
@@ -61,6 +69,8 @@ sealed interface PlacesContent {
 class PlacesViewModel(
     private val city: City,
     private val repository: PlacesRepository,
+    private val favorites: SavedPlaces,
+    private val recent: SavedPlaces,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PlacesUiState())
@@ -82,25 +92,60 @@ class PlacesViewModel(
 
     init {
         load()
+        viewModelScope.launch {
+            recent.places(city.id).collect { places -> _state.update { it.copy(recent = places) } }
+        }
+        viewModelScope.launch {
+            favorites.places(city.id).collect { places ->
+                _state.update {
+                    // Не load(): карта не должна мигать и сдвигаться
+                    val shown = it.searchText == null && it.selectedFilter == PlaceFilter.FAVORITES &&
+                        it.content is PlacesContent.Success
+                    it.copy(favorites = places, content = if (shown) PlacesContent.Success(favoritePlaces(nearCircle())) else it.content)
+                }
+            }
+        }
     }
+
+    /** null — карточку закрыли. */
+    fun onPlaceSelected(place: Place?) {
+        if (place != null && _state.value.searchText != null) recent.add(city.id, place)
+        _state.update { it.copy(selected = place) }
+    }
+
+    /** Место из подсказок поиска. */
+    fun onRecentSelected(place: Place) {
+        recent.add(city.id, place)
+        _state.update {
+            // К новому месту карта переходит сама, а к уже открытому её надо вернуть
+            val opened = it.selected?.id == place.id
+            it.copy(selected = place, focusTarget = if (opened) GeoPoint(place.lat, place.lon) else it.focusTarget)
+        }
+    }
+
+    fun onRouteRequested(place: Place) = recent.add(city.id, place)
+
+    fun onRecentClear() = recent.clear(city.id)
+
+    fun onFavoriteToggle(place: Place) = favorites.toggle(city.id, place)
 
     fun onFilterSelected(filter: PlaceFilter) {
         val current = _state.value
         if (filter == current.selectedFilter && current.searchText == null) return
-        _state.update { it.copy(selectedFilter = filter, searchText = null) }
+        _state.update { it.copy(selectedFilter = filter, searchText = null, selected = null) }
         load()
     }
 
     fun onSearch(text: String) {
         val query = text.trim().take(ApiContract.MAX_QUERY_LENGTH)
         if (query.isEmpty()) return
-        _state.update { it.copy(searchText = query) }
+        _state.update { it.copy(searchText = query, selected = null) }
         load()
     }
 
     /** Возвращаемся к категории, которая была до поиска. */
     fun onSearchClear() {
-        _state.update { it.copy(searchText = null) }
+        _state.update { it.copy(searchText = null, selected = null) }
         load()
     }
 
@@ -111,7 +156,7 @@ class PlacesViewModel(
     /** После выбора радиуса экран запрашивает местоположение и передаёт его в [onLocationResult]. */
     fun onRadiusSelected(radiusKm: Int?) {
         locationTimeoutJob?.cancel()
-        _state.update { it.copy(radiusKm = radiusKm, radiusCenter = null) }
+        _state.update { it.copy(radiusKm = radiusKm, radiusCenter = null, selected = null) }
         load()
         if (radiusKm != null) {
             locationTimeoutJob = viewModelScope.launch {
@@ -199,8 +244,13 @@ class PlacesViewModel(
 
     private suspend fun getPlaces(near: GeoCircle?, area: BoundingBox? = null): List<Place> {
         val text = _state.value.searchText
+        if (text == null && _state.value.selectedFilter == PlaceFilter.FAVORITES) return favoritePlaces(near)
         val categories = _state.value.selectedFilter.categories.takeIf { text == null }
         return repository.getPlaces(city.id, categories, text, near, area)
+    }
+
+    private fun favoritePlaces(near: GeoCircle?): List<Place> = favorites.places(city.id).value.filter {
+        near == null || near.center.distanceMetersTo(GeoPoint(it.lat, it.lon)) <= near.radiusMeters
     }
 
     /** null — радиус не выбран или местоположение ещё не известно. */
@@ -237,8 +287,12 @@ class PlacesViewModel(
             }
             // Больниц в городе сотни, и часть всегда на экране: карту двигаем, только если нашлось немного.
             // С радиусом она и так показывает весь круг
-            val showResults = text != null && radiusKm == null && !loadByArea &&
-                content is PlacesContent.Success && content.places.size in 1..MAX_RESULTS_TO_SHOW
+            val found = (content as? PlacesContent.Success)?.places.orEmpty()
+            val isFavorites = text == null && _state.value.selectedFilter == PlaceFilter.FAVORITES
+            val showResults = radiusKm == null && !loadByArea && found.isNotEmpty() &&
+                (isFavorites || text != null && found.size <= MAX_RESULTS_TO_SHOW)
+            // Нашёлся ровно тот адрес — нажимать на него уже незачем
+            if (text != null) found.singleOrNull()?.let { recent.add(city.id, it) }
             _state.update { it.copy(content = content, showResults = showResults) }
         }
     }

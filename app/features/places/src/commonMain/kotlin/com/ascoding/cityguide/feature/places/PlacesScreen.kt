@@ -18,16 +18,19 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,6 +44,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -75,10 +79,12 @@ import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -133,6 +139,7 @@ internal fun PlacesRoute(
         routeViewModel.onLocation(it)
     }
     val buildRoute = { place: Place ->
+        viewModel.onRouteRequested(place)
         routeViewModel.onRouteClick(place)
         requestUserLocation()
     }
@@ -163,6 +170,13 @@ internal fun PlacesRoute(
         onFilterSelected = viewModel::onFilterSelected,
         onSearch = viewModel::onSearch,
         onSearchClear = viewModel::onSearchClear,
+        onRecentSelected = {
+            routeViewModel.onClose()
+            viewModel.onRecentSelected(it)
+        },
+        onRecentClear = viewModel::onRecentClear,
+        onPlaceSelected = viewModel::onPlaceSelected,
+        onFavoriteToggle = viewModel::onFavoriteToggle,
         onResultsShown = viewModel::onResultsShown,
         onAreaVisible = viewModel::onAreaVisible,
         onRadiusSelected = { radiusKm ->
@@ -197,6 +211,11 @@ fun PlacesScreen(
     onFilterSelected: (PlaceFilter) -> Unit,
     onSearch: (String) -> Unit,
     onSearchClear: () -> Unit,
+    onRecentSelected: (Place) -> Unit,
+    onRecentClear: () -> Unit,
+    /** null — карточку закрыли. */
+    onPlaceSelected: (Place?) -> Unit,
+    onFavoriteToggle: (Place) -> Unit,
     onResultsShown: () -> Unit,
     onAreaVisible: (BoundingBox) -> Unit,
     onRadiusSelected: (Int?) -> Unit,
@@ -219,7 +238,12 @@ fun PlacesScreen(
     }
     val controls = @Composable { modifier: Modifier ->
         TopControls(
-            city, state, onChangeCity, onFilterSelected, onSearch, onSearchClear, onRadiusSelected, modifier,
+            city, state, onChangeCity, onFilterSelected, onSearch, onSearchClear,
+            // Без карты показать место можно только на экране подробностей
+            onRecentSelected = { if (isMapSupported) onRecentSelected(it) else onOpenDetails(it) },
+            onRecentClear = onRecentClear,
+            onRadiusSelected = onRadiusSelected,
+            modifier = modifier,
         )
     }
     Scaffold(
@@ -231,13 +255,19 @@ fun PlacesScreen(
             // Карта занимает весь экран, отступы нужны только тому, что лежит поверх неё
             MapWithList(
                 city, state, route, location, padding, controls, onBuildRoute, onTravelModeSelected, onCloseRoute, onFollowingChanged,
-                onMyLocationClick, onFocused, onResultsShown, onAreaVisible, onRetry, onOpenDetails,
+                onMyLocationClick, onFocused, onPlaceSelected, onFavoriteToggle, onResultsShown, onAreaVisible, onRetry, onOpenDetails,
             )
         } else {
             Column(Modifier.padding(padding).fillMaxSize()) {
-                controls(Modifier)
+                // Подсказки поиска ложатся поверх списка
+                controls(Modifier.zIndex(1f))
                 PlacesContentOverlay(state, onRetry)
-                (state.content as? PlacesContent.Success)?.let { PlacesList(it.places, onOpenDetails) }
+                (state.content as? PlacesContent.Success)?.let { content ->
+                    PlacesList(content.places) {
+                        onPlaceSelected(it)
+                        onOpenDetails(it)
+                    }
+                }
             }
         }
     }
@@ -252,19 +282,30 @@ private fun TopControls(
     onFilterSelected: (PlaceFilter) -> Unit,
     onSearch: (String) -> Unit,
     onSearchClear: () -> Unit,
+    onRecentSelected: (Place) -> Unit,
+    onRecentClear: () -> Unit,
     onRadiusSelected: (Int?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     Column(modifier) {
         if (searchOpen) {
-            SearchField(
-                onSearch = {
-                    searchOpen = false
-                    onSearch(it)
-                },
-                onClose = { searchOpen = false },
-            )
+            // Высота как у ряда чипсов, остальное ложится поверх: изменение отступов прерывает движение карты
+            Column(Modifier.zIndex(1f).height(48.dp).wrapContentHeight(Alignment.Top, unbounded = true)) {
+                SearchField(
+                    recent = state.recent,
+                    onRecentSelected = {
+                        searchOpen = false
+                        onRecentSelected(it)
+                    },
+                    onRecentClear = onRecentClear,
+                    onSearch = {
+                        searchOpen = false
+                        onSearch(it)
+                    },
+                    onClose = { searchOpen = false },
+                )
+            }
         } else {
             ChipRow {
                 ElevatedAssistChip(
@@ -328,6 +369,8 @@ private fun MapWithList(
     onFollowingChanged: (Boolean) -> Unit,
     onMyLocationClick: () -> Unit,
     onFocused: (GeoPoint) -> Unit,
+    onPlaceSelected: (Place?) -> Unit,
+    onFavoriteToggle: (Place) -> Unit,
     onResultsShown: () -> Unit,
     onAreaVisible: (BoundingBox) -> Unit,
     onRetry: () -> Unit,
@@ -336,15 +379,7 @@ private fun MapWithList(
     val content = state.content as? PlacesContent.Success
     val places = content?.places.orEmpty()
     var listOpen by rememberSaveable { mutableStateOf(false) }
-    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    // Сменили категорию или радиус — выбранного места в новом списке может не быть.
-    // А если просто сдвинули карту, помним его: карточка не должна закрываться сама
-    val lastSelected = remember(selectedId, state.selectedFilter, state.searchText, state.radiusKm) {
-        arrayOfNulls<Place>(1)
-    }
-    val selected = remember(places, selectedId, lastSelected) {
-        places.find { it.id == selectedId }?.also { lastSelected[0] = it } ?: lastSelected[0]
-    }
+    val selected = state.selected
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val sides = PaddingValues(
@@ -378,8 +413,8 @@ private fun MapWithList(
                 bottom = padding.calculateBottomPadding(),
             ),
             routeContent = route?.content as? RouteContent.Success,
-            onPlaceClick = {
-                selectedId = it
+            onPlaceClick = { id ->
+                onPlaceSelected(places.find { it.id == id })
                 onCloseRoute()
             },
         )
@@ -420,9 +455,11 @@ private fun MapWithList(
                 selected?.let {
                     PlaceCard(
                         place = it,
+                        favorite = state.favorites.any { saved -> saved.id == it.id },
+                        onFavoriteToggle = { onFavoriteToggle(it) },
                         onBuildRoute = { onBuildRoute(it) },
                         onOpenDetails = { onOpenDetails(it) },
-                        onClose = { selectedId = null },
+                        onClose = { onPlaceSelected(null) },
                     )
                 }
                 if (places.isNotEmpty()) {
@@ -449,7 +486,7 @@ private fun MapWithList(
             PlacesList(
                 places = places,
                 onPlaceClick = { place ->
-                    selectedId = place.id
+                    onPlaceSelected(place)
                     listOpen = false
                 },
             )
@@ -480,6 +517,8 @@ private fun PlacesContentOverlay(state: PlacesUiState, onRetry: () -> Unit) {
                     Text(
                         text = when {
                             state.searchText != null -> "По запросу «${state.searchText}» ничего не нашлось"
+                            state.selectedFilter == PlaceFilter.FAVORITES && state.favorites.isEmpty() ->
+                                "Нажмите на звёздочку у места, и оно появится здесь"
                             state.radiusKm != null -> "В этом радиусе ничего нет"
                             else -> "Здесь пока ничего нет"
                         },
@@ -495,6 +534,8 @@ private fun PlacesContentOverlay(state: PlacesUiState, onRetry: () -> Unit) {
 @Composable
 private fun PlaceCard(
     place: Place,
+    favorite: Boolean,
+    onFavoriteToggle: () -> Unit,
     onBuildRoute: () -> Unit,
     onOpenDetails: () -> Unit,
     onClose: () -> Unit,
@@ -509,6 +550,7 @@ private fun PlaceCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            FavoriteButton(favorite, onFavoriteToggle)
             IconButton(onClick = onClose) { Icon(CloseIcon, contentDescription = "Закрыть") }
         }
         TextButton(onClick = onBuildRoute, modifier = Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 4.dp)) {
@@ -517,9 +559,26 @@ private fun PlaceCard(
     }
 }
 
+@Composable
+internal fun FavoriteButton(favorite: Boolean, onToggle: () -> Unit) {
+    IconButton(onClick = onToggle) {
+        Icon(
+            imageVector = if (favorite) StarIcon else StarBorderIcon,
+            contentDescription = if (favorite) "Убрать из избранного" else "Добавить в избранное",
+            tint = if (favorite) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+        )
+    }
+}
+
 /** Поле поиска: занимает много места, поэтому видно, только пока в него вводят. */
 @Composable
-private fun SearchField(onSearch: (String) -> Unit, onClose: () -> Unit) {
+private fun SearchField(
+    recent: List<Place>,
+    onRecentSelected: (Place) -> Unit,
+    onRecentClear: () -> Unit,
+    onSearch: (String) -> Unit,
+    onClose: () -> Unit,
+) {
     var text by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -551,6 +610,47 @@ private fun SearchField(onSearch: (String) -> Unit, onClose: () -> Unit) {
             .fillMaxWidth()
             .focusRequester(focus),
     )
+    val query = text.trim()
+    val suggestions = recent.filter {
+        it.name.contains(query, ignoreCase = true) || it.address.orEmpty().contains(query, ignoreCase = true)
+    }
+    if (suggestions.isNotEmpty()) RecentPlaces(suggestions, onRecentSelected, onRecentClear)
+}
+
+/** Недавние места этого города. */
+@Composable
+private fun RecentPlaces(places: List<Place>, onSelected: (Place) -> Unit, onClear: () -> Unit) {
+    ElevatedCard(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .widthIn(max = 480.dp)
+            .fillMaxWidth()
+            .heightIn(max = 280.dp),
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 4.dp)) {
+                Text("Недавние", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = onClear) { Text("Очистить") }
+            }
+            places.forEach { place ->
+                Column(
+                    Modifier
+                        .clickable(role = Role.Button) { onSelected(place) }
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Text(place.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        text = place.summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -654,6 +754,16 @@ internal val CloseIcon by lazy {
     icon(
         "Close",
         "M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z",
+    )
+}
+private val StarIcon by lazy {
+    icon("Star", "M12,17.27L18.18,21l-1.64,-7.03L22,9.24l-7.19,-0.61L12,2 9.19,8.63 2,9.24l5.46,4.73L5.82,21z")
+}
+private val StarBorderIcon by lazy {
+    icon(
+        "StarBorder",
+        "M22,9.24l-7.19,-0.62L12,2 9.19,8.63 2,9.24l5.46,4.73L5.82,21 12,17.27 18.18,21l-1.63,-7.03L22,9.24z" +
+            "M12,15.4l-3.76,2.27 1,-4.28 -3.32,-2.88 4.38,-0.38L12,6.1l1.71,4.04 4.38,0.38 -3.32,2.88 1,4.28L12,15.4z",
     )
 }
 private val MyLocationIcon by lazy {

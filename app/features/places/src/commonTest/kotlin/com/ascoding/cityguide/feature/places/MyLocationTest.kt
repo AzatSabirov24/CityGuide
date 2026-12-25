@@ -1,6 +1,7 @@
 package com.ascoding.cityguide.feature.places
 
 import com.ascoding.cityguide.feature.places.data.PlacesRepository
+import com.ascoding.cityguide.feature.places.data.SavedPlaces
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.City
@@ -41,6 +42,8 @@ class MyLocationTest {
             override suspend fun getPlaces(cityId: String, categories: List<Category>?, text: String?, near: GeoCircle?, area: BoundingBox?) =
                 emptyList<Place>()
         },
+        SavedPlaces("favorites", null),
+        SavedPlaces("recent", null),
     )
 
     @Test
