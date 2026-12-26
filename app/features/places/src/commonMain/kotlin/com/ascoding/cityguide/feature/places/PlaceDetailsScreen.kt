@@ -133,6 +133,15 @@ private fun OwnDetails(place: Place) {
     place.website?.let { url ->
         DetailRow("Сайт", url.substringAfter("://").removeSuffix("/")) { uriHandler.open(url) }
     }
+    // Открытые данные просят указывать источник
+    placeSource(place.id)?.let { (name, url) ->
+        Text(
+            text = "Источник: $name",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.clickable(role = Role.Button) { uriHandler.open(url) }.padding(vertical = 12.dp),
+        )
+    }
 }
 
 @Composable

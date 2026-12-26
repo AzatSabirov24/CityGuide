@@ -73,4 +73,12 @@ class PlaceFormatTest {
         )
         assertEquals(listOf("Telegram" to "https://t.me/coffee"), messengerLinks(place.copy(telegram = "coffee")))
     }
+
+    @Test
+    fun placeSourceFollowsIdPrefix() {
+        assertEquals("OpenStreetMap" to "https://www.openstreetmap.org/node/42", placeSource("node/42"))
+        assertEquals("Foursquare Open Source Places", placeSource("foursquare/4b5a")?.first)
+        assertEquals("Overture Maps", placeSource("overture/08f2")?.first)
+        assertEquals(null, placeSource("address/1"))
+    }
 }

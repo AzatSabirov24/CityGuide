@@ -43,7 +43,7 @@ Database settings come from environment variables `DB_URL`, `DB_USER`, `DB_PASSW
 (defaults match `docker-compose.yml`). Cities live in the `cities` table: three come from the
 migrations, users add others in the app (`POST /cities/{osmId}`);
 `IMPORT_CITY=bangkok ./gradlew :server:importOsm` imports a single city.
-Places come from OpenStreetMap and are completed from [Overture Maps](https://overturemaps.org).
+Places come from OpenStreetMap and are completed from [Overture Maps](https://overturemaps.org) and [Foursquare Open Source Places](https://opensource.foursquare.com/os-places/). Foursquare needs a free Hugging Face token (`HF_TOKEN`, or `~/.cache/huggingface/token` locally) and accepted terms on the dataset page; without it the import skips Foursquare.
 Walking routes come from our own [Valhalla](https://github.com/valhalla/valhalla) (`routing/`), which follows
 sidewalks, crossings and footpaths. Re-run `routing/build.sh` to refresh the map. Outside Almaty or without it the
 server asks the public FOSSGIS Valhalla; car routes come from the public OSRM.

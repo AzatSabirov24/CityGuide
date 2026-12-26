@@ -131,6 +131,7 @@ docker compose ps -a
 | `ROUTING_URL` | `http://localhost:5001` | адрес пеших маршрутов |
 | `GOOGLE_PLACES_KEY` | из `local.properties` | ключ Google для карточек мест |
 | `GOOGLE_TRANSLATE_KEY` | из `local.properties` | ключ Google для переводчика |
+| `HF_TOKEN` | `local.properties` или `~/.cache/huggingface/token` | токен Hugging Face: места Foursquare при импорте; без него импорт без Foursquare |
 | `IMPORT_CITY` | все города | какой город импортировать |
 
 Пешие маршруты строит Valhalla: он ведёт по тротуарам, переходам и пешеходным дорожкам. Свой

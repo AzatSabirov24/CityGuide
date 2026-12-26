@@ -15,12 +15,17 @@ application {
 // Ключи Google лежат в local.properties, его нет в git; переменные окружения важнее
 val localProperties = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText
 tasks.named<JavaExec>("run") {
-    listOf("GOOGLE_PLACES_KEY", "GOOGLE_TRANSLATE_KEY").forEach { name ->
-        val key = providers.environmentVariable(name).orElse(
-            localProperties.map { text -> Properties().apply { load(text.reader()) }.getProperty(name, "") },
-        )
-        environment(name, key.getOrElse(""))
-    }
+    // Токен Hugging Face нужен, когда город добавляют из приложения: импорт идёт прямо на сервере
+    listOf("GOOGLE_PLACES_KEY", "GOOGLE_TRANSLATE_KEY", "HF_TOKEN").forEach { name -> environment(name, secret(name)) }
+}
+
+/** Переменная окружения, иначе значение из local.properties. HF_TOKEN ещё ищется в файле, который пишет huggingface-cli. */
+fun secret(name: String): String {
+    val fromProperties = localProperties.map { text -> Properties().apply { load(text.reader()) }.getProperty(name, "") }
+    val value = providers.environmentVariable(name).orElse(fromProperties).getOrElse("")
+    if (value.isNotBlank() || name != "HF_TOKEN") return value
+    val tokenFile = rootProject.layout.projectDirectory.file("${System.getProperty("user.home")}/.cache/huggingface/token")
+    return providers.fileContents(tokenFile).asText.getOrElse("").trim()
 }
 
 dependencies {
@@ -43,18 +48,19 @@ dependencies {
     // Отличает мобильные номера от городских для WhatsApp и Telegram
     implementation(libs.libphonenumber)
     runtimeOnly(libs.postgresql)
-    // Только для импорта: читает файлы Overture Maps
+    // Только для импорта: читает файлы Overture Maps и Foursquare
     runtimeOnly(libs.duckdb)
     testImplementation(libs.ktor.serverTestHost)
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.kotlin.testJunit)
 }
 
-// Импорт мест из OpenStreetMap и Overture Maps в базу: ./gradlew :server:importOsm
+// Импорт мест из OpenStreetMap, Overture Maps и Foursquare в базу: ./gradlew :server:importOsm
 // Города берутся из таблицы cities; IMPORT_CITY=bangkok — импорт одного города.
 tasks.register<JavaExec>("importOsm") {
     group = "application"
-    description = "Imports places from OpenStreetMap and Overture Maps into the database"
+    description = "Imports places from OpenStreetMap, Overture Maps and Foursquare into the database"
     classpath = sourceSets["main"].runtimeClasspath
     mainClass = "com.ascoding.cityguide.osm.ImportOsmKt"
+    environment("HF_TOKEN", secret("HF_TOKEN"))
 }

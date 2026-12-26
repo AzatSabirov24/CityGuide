@@ -70,7 +70,9 @@ ssh root@IP nano /opt/cityguide/.env
 ```
 
 Заполните `DOMAIN`, `DB_PASSWORD` (длинный случайный, например вывод `openssl rand -hex 24`) и при желании
-`GOOGLE_PLACES_KEY`. Сохранить в nano: Ctrl+O, Enter, выйти: Ctrl+X.
+`GOOGLE_PLACES_KEY`, `GOOGLE_TRANSLATE_KEY` и `HF_TOKEN` (токен Hugging Face для мест Foursquare,
+нужно ещё согласиться с условиями на странице набора `foursquare/fsq-os-places`).
+Сохранить в nano: Ctrl+O, Enter, выйти: Ctrl+X.
 
 ### 6. Адрес сервера для скриптов
 

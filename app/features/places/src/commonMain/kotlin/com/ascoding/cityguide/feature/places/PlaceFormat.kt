@@ -150,3 +150,11 @@ internal val Place.kindTitle: String
 /** «Кафе · проспект Абая, 10» */
 val Place.summary: String
     get() = listOfNotNull(kindTitle, address).joinToString(" · ")
+
+/** Откуда место: название и страница источника. У адресов и мест без известного источника — null. */
+internal fun placeSource(id: String): Pair<String, String>? = when (id.substringBefore('/')) {
+    "node", "way", "relation" -> "OpenStreetMap" to "https://www.openstreetmap.org/$id"
+    "overture" -> "Overture Maps" to "https://overturemaps.org"
+    "foursquare" -> "Foursquare Open Source Places" to "https://opensource.foursquare.com/os-places/"
+    else -> null
+}

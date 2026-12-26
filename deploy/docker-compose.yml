@@ -35,6 +35,8 @@ services:
       ROUTING_URL: http://routing:8002
       GOOGLE_PLACES_KEY: ${GOOGLE_PLACES_KEY:-}
       GOOGLE_TRANSLATE_KEY: ${GOOGLE_TRANSLATE_KEY:-}
+      # Токен Hugging Face: места Foursquare при импорте городов; без него импорт идёт без Foursquare
+      HF_TOKEN: ${HF_TOKEN:-}
     depends_on:
       db:
         condition: service_healthy

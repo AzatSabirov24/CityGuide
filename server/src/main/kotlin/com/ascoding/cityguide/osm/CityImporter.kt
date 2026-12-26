@@ -3,6 +3,8 @@ package com.ascoding.cityguide.osm
 import com.ascoding.cityguide.cities.CitiesRepository
 import com.ascoding.cityguide.cities.CityFinder
 import com.ascoding.cityguide.cities.CityImportSource
+import com.ascoding.cityguide.foursquare.FoursquareClient
+import com.ascoding.cityguide.foursquare.FoursquarePlaceMapper
 import com.ascoding.cityguide.model.BoundingBox
 import com.ascoding.cityguide.model.City
 import com.ascoding.cityguide.model.Photo
@@ -14,11 +16,15 @@ import com.ascoding.cityguide.places.mergePlaces
 import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 
-/** Загружает места города из OpenStreetMap и Overture Maps в базу. */
+/**
+ * Загружает места города из OpenStreetMap, Overture Maps и Foursquare в базу.
+ * Foursquare подключается токеном Hugging Face ([foursquare]); без него места берутся из двух источников.
+ */
 class CityImporter(
     private val cities: CitiesRepository,
     private val places: PlacesRepository,
     private val overpass: OverpassClient = OverpassClient(),
+    private val foursquare: FoursquareClient? = FoursquareClient.fromEnv(),
 ) : AutoCloseable by overpass {
 
     private val wikimedia = WikimediaPhotos()
@@ -59,8 +65,21 @@ class CityImporter(
         log.info("{}: запрос к Overture…", city.id)
         val overturePlaces = OvertureClient().places(city.area).mapNotNull(OverturePlaceMapper::toPlace)
 
-        val merged = mergePlaces(osmPlaces, overturePlaces) { it.name == OsmPlaceMapper.unnamed[it.category] }
-        log.info("{}: OSM {}, Overture {}, вместе без дублей {}", city.id, osmPlaces.size, overturePlaces.size, merged.size)
+        val isUnnamed = { place: Place -> place.name == OsmPlaceMapper.unnamed[place.category] }
+        val withOverture = mergePlaces(osmPlaces, overturePlaces, isUnnamed)
+
+        val foursquarePlaces = if (foursquare == null) {
+            log.info("{}: Foursquare пропущен, нет HF_TOKEN", city.id)
+            emptyList()
+        } else {
+            log.info("{}: запрос к Foursquare…", city.id)
+            foursquare.places(city.area).mapNotNull(FoursquarePlaceMapper::toPlace)
+        }
+        val merged = mergePlaces(withOverture, foursquarePlaces, isUnnamed)
+        log.info(
+            "{}: OSM {}, Overture {}, Foursquare {}, вместе без дублей {}",
+            city.id, osmPlaces.size, overturePlaces.size, foursquarePlaces.size, merged.size,
+        )
         val photos = loadPhotos(city, elements)
         return merged.map { place -> photos[place.id]?.let { place.copy(photo = it) } ?: place }
     }
