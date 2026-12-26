@@ -11,6 +11,10 @@
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Чтобы показывать места рядом с вами</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Чтобы вводить текст для перевода голосом</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Чтобы превращать вашу речь в текст для перевода. Запись может обрабатываться на серверах Apple</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

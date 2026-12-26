@@ -10,7 +10,7 @@ import androidx.compose.runtime.Composable
 
 // Системный диалог сам записывает звук, поэтому разрешение на микрофон приложению не нужно
 @Composable
-internal actual fun rememberVoiceInput(onResult: (String?) -> Unit): ((Language) -> Unit)? {
+internal actual fun rememberVoiceInput(onResult: (String?) -> Unit, onDenied: () -> Unit): VoiceInput? {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         when (result.resultCode) {
             Activity.RESULT_OK ->
@@ -19,7 +19,7 @@ internal actual fun rememberVoiceInput(onResult: (String?) -> Unit): ((Language)
             else -> onResult(null)
         }
     }
-    return { language ->
+    return VoiceInput { language ->
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.code)

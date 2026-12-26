@@ -8,8 +8,8 @@ import kotlin.js.js
 
 // Есть в Chrome и Safari; Firefox не умеет
 @Composable
-internal actual fun rememberVoiceInput(onResult: (String?) -> Unit): ((Language) -> Unit)? =
-    if (!isSpeechSupported()) null else { language ->
+internal actual fun rememberVoiceInput(onResult: (String?) -> Unit, onDenied: () -> Unit): VoiceInput? =
+    if (!isSpeechSupported()) null else VoiceInput { language ->
         recognize(language.code, onText = { onResult(it) }, onError = { onResult(null) })
     }
 

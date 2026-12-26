@@ -74,10 +74,17 @@ internal fun TranslatorRoute(viewModel: TranslatorViewModel, onBack: () -> Unit)
     // Карта остаётся под этим экраном: открытый на ней поиск не должен держать клавиатуру и перехватывать «Назад»
     LaunchedEffect(Unit) { focusManager.clearFocus() }
     NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), onBackCompleted = onBack)
-    val voiceInput = rememberVoiceInput(viewModel::onVoiceResult)
+    val voiceInput = rememberVoiceInput(viewModel::onVoiceResult, viewModel::onVoiceDenied)
     TranslatorScreen(
         state = state,
-        onVoiceInput = voiceInput?.let { start -> { start(state.from) } },
+        listening = voiceInput?.listening == true,
+        onVoiceInput = voiceInput?.takeIf { it.listening || it.supports(state.from) }?.let { voice ->
+            {
+                // Иначе клавиатура закрыла бы кнопку остановки и перевод
+                focusManager.clearFocus()
+                voice.toggle(state.from)
+            }
+        },
         onTextChange = viewModel::onTextChange,
         onFromSelected = viewModel::onFromSelected,
         onToSelected = viewModel::onToSelected,
@@ -94,6 +101,7 @@ internal fun TranslatorRoute(viewModel: TranslatorViewModel, onBack: () -> Unit)
 @Composable
 internal fun TranslatorScreen(
     state: TranslatorUiState,
+    listening: Boolean,
     /** null там, где распознавания речи нет. */
     onVoiceInput: (() -> Unit)?,
     onTextChange: (String) -> Unit,
@@ -116,10 +124,11 @@ internal fun TranslatorScreen(
                 .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
         ) {
             LanguageBar(state.from, state.to, onFromSelected, onToSelected, onSwap)
-            InputCard(state, onVoiceInput, onTextChange, onTranslate)
+            InputCard(state, listening, onVoiceInput, onTextChange, onTranslate)
             when (val result = state.result) {
                 null, TranslationResult.Loading -> Unit
-                is TranslationResult.Error -> ErrorCard(result.message)
+                // Пока слушаем, прошлая ошибка уже не важна
+                is TranslationResult.Error -> if (!listening) ErrorCard(result.message)
                 is TranslationResult.Success -> TranslationCard(state.to, result.text)
             }
         }
@@ -156,6 +165,7 @@ private fun LanguageBar(
 @Composable
 private fun InputCard(
     state: TranslatorUiState,
+    listening: Boolean,
     onVoiceInput: (() -> Unit)?,
     onTextChange: (String) -> Unit,
     onTranslate: () -> Unit,
@@ -195,12 +205,22 @@ private fun InputCard(
                 modifier = Modifier.padding(12.dp),
             ) {
                 onVoiceInput?.let { start ->
-                    FilledTonalIconButton(onClick = start, modifier = Modifier.size(48.dp)) {
-                        Icon(MicIcon, contentDescription = "Голосовой ввод")
+                    if (listening) {
+                        FilledIconButton(onClick = start, modifier = Modifier.size(48.dp)) {
+                            Icon(StopIcon, contentDescription = "Закончить запись")
+                        }
+                    } else {
+                        FilledTonalIconButton(onClick = start, modifier = Modifier.size(48.dp)) {
+                            Icon(MicIcon, contentDescription = "Голосовой ввод")
+                        }
                     }
                 }
                 Text(
-                    text = if (state.text.isEmpty()) "" else "${state.text.length}/${ApiContract.MAX_TRANSLATE_LENGTH}",
+                    text = when {
+                        listening -> "Слушаю…"
+                        state.text.isEmpty() -> ""
+                        else -> "${state.text.length}/${ApiContract.MAX_TRANSLATE_LENGTH}"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -208,7 +228,7 @@ private fun InputCard(
                 )
                 Button(
                     onClick = onTranslate,
-                    enabled = state.text.isNotBlank() && !loading,
+                    enabled = state.text.isNotBlank() && !loading && !listening,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     if (loading) {
@@ -338,6 +358,7 @@ private val SwapIcon by lazy {
 private val CloseIcon by lazy {
     icon("Close", "M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z")
 }
+private val StopIcon by lazy { icon("Stop", "M6,6h12v12H6z") }
 private val CheckIcon by lazy { icon("Check", "M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z") }
 private val CopyIcon by lazy {
     icon(
