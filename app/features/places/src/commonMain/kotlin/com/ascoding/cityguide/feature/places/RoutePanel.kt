@@ -17,6 +17,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -92,7 +93,17 @@ internal fun RoutePanel(
                 TextButton(onClick = onRetry, modifier = action) { Text("Повторить") }
             }
             if (state.content is RouteContent.Success && !state.following) {
-                Button(onClick = onStart, modifier = action) { Text("В путь", maxLines = 1, softWrap = false) }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = action,
+                ) {
+                    // Свои маршруты — по открытым данным; кому нужны пробки и голосовая навигация, тому Google
+                    OutlinedButton(onClick = { uriHandler.open(googleRouteUrl(state.place, state.mode)) }) {
+                        Text("Google Карты", maxLines = 1, softWrap = false)
+                    }
+                    Button(onClick = onStart) { Text("В путь", maxLines = 1, softWrap = false) }
+                }
             }
         }
     }

@@ -18,9 +18,10 @@ services:
       retries: 10
 
   routing:
-    image: ghcr.io/project-osrm/osrm-backend:v6.0.0
+    # Та же версия, что в routing/build.sh: тайлы читает только своя версия
+    image: ghcr.io/valhalla/valhalla:3.9.3
     restart: unless-stopped
-    command: osrm-routed --algorithm mld /data/city.osrm
+    command: valhalla_service /data/valhalla.json 1
     volumes:
       - ./routing:/data:ro
 
@@ -31,7 +32,7 @@ services:
       DB_URL: jdbc:postgresql://db:5432/cityguide
       DB_USER: cityguide
       DB_PASSWORD: ${DB_PASSWORD}
-      ROUTING_URL: http://routing:5000
+      ROUTING_URL: http://routing:8002
       GOOGLE_PLACES_KEY: ${GOOGLE_PLACES_KEY:-}
       GOOGLE_TRANSLATE_KEY: ${GOOGLE_TRANSLATE_KEY:-}
     depends_on:

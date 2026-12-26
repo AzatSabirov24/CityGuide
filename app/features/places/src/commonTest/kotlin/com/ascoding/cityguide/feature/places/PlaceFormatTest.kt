@@ -2,6 +2,7 @@ package com.ascoding.cityguide.feature.places
 
 import com.ascoding.cityguide.model.Place
 import com.ascoding.cityguide.model.Category
+import com.ascoding.cityguide.model.TravelMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -36,6 +37,15 @@ class PlaceFormatTest {
             "https://www.google.com/maps/dir/?api=1&destination=13.75,100.5&travelmode=transit",
             transitRouteUrl(almaty.copy(lat = 13.75, lon = 100.5)),
         )
+    }
+
+    @Test
+    fun googleRouteKeepsChosenMode() {
+        val place = Place("node/1", "Кафе", Category.CAFE, 43.25, 76.96)
+        val base = "https://www.google.com/maps/dir/?api=1&destination=43.25,76.96"
+        assertEquals(base, googleRouteUrl(place))
+        assertEquals("$base&travelmode=walking", googleRouteUrl(place, TravelMode.FOOT))
+        assertEquals("$base&travelmode=driving", googleRouteUrl(place, TravelMode.CAR))
     }
 
     @Test

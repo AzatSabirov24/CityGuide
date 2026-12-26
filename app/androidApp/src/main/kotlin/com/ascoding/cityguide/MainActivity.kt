@@ -24,8 +24,9 @@ class MainActivity : FragmentActivity() {
             Places.initializeWithNewPlacesApiEnabled(applicationContext, BuildConfig.GOOGLE_PLACES_KEY)
         }
 
+        val watchLink = PhoneWatchLink(applicationContext)
         setContent {
-            App()
+            App(watchLink)
         }
     }
 }

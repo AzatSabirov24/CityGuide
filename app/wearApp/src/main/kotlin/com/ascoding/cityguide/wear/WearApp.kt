@@ -14,14 +14,26 @@ import com.ascoding.cityguide.feature.places.RouteViewModel
 import com.ascoding.cityguide.feature.places.location.rememberLocationRequester
 import com.ascoding.cityguide.model.Place
 
-/** Два экрана: поиск и, когда место выбрано, навигация до него пешком. */
+/**
+ * Два экрана: поиск и, когда место выбрано, навигация до него пешком.
+ * [fromPhone] — место, отправленное с телефона: маршрут до него строится сразу.
+ */
 @Composable
-fun WearApp(searchViewModel: SearchViewModel, routeViewModel: RouteViewModel, onExit: () -> Unit) {
+fun WearApp(
+    searchViewModel: SearchViewModel,
+    routeViewModel: RouteViewModel,
+    fromPhone: Place?,
+    onFromPhoneHandled: () -> Unit,
+    onExit: () -> Unit,
+) {
     val search by searchViewModel.state.collectAsStateWithLifecycle()
     val route by routeViewModel.state.collectAsStateWithLifecycle()
+    val requestNotifications = rememberNotificationPermissionRequester()
     val requestLocation = rememberLocationRequester {
         searchViewModel.onLocation(it)
         routeViewModel.onLocation(it)
+        // После вопроса о геолокации: два системных окна сразу не показать
+        requestNotifications()
     }
     // Спрашиваем сразу: по местоположению сортируем найденное, а маршрут потом строится без ожидания
     var locationRequested by rememberSaveable { mutableStateOf(false) }
@@ -40,6 +52,12 @@ fun WearApp(searchViewModel: SearchViewModel, routeViewModel: RouteViewModel, on
         routeViewModel.onRouteClick(place)
         routeViewModel.onFollowingChanged(true)
         requestLocation()
+    }
+    LaunchedEffect(fromPhone) {
+        if (fromPhone != null) {
+            navigateTo(fromPhone)
+            onFromPhoneHandled()
+        }
     }
 
     MaterialTheme {

@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,10 +41,15 @@ import androidx.navigation3.scene.SceneStrategyScope
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import com.ascoding.cityguide.feature.cities.CityPickerSheet
+import com.ascoding.cityguide.feature.places.LocalWatchLink
+import com.ascoding.cityguide.feature.places.WatchLink
+import com.ascoding.cityguide.feature.places.navigation.ChipsKey
 import com.ascoding.cityguide.feature.places.navigation.PlacesKey
+import com.ascoding.cityguide.feature.places.navigation.ProfileKey
 import com.ascoding.cityguide.feature.places.navigation.placeDetailsEntry
 import com.ascoding.cityguide.feature.places.navigation.placesEntry
 import com.ascoding.cityguide.feature.places.navigation.placesNavKeys
+import com.ascoding.cityguide.feature.places.navigation.profileEntries
 import com.ascoding.cityguide.feature.translator.TranslatorViewModel
 import com.ascoding.cityguide.feature.translator.navigation.TranslatorKey
 import com.ascoding.cityguide.feature.translator.navigation.translatorEntry
@@ -86,8 +92,9 @@ private class OverMapStrategy : SceneStrategy<NavKey> {
         if (entries.size > 1) OverMapScene(entries.last(), entries.dropLast(1)) else null
 }
 
+/** [watchLink] — часы, на которые можно отправить маршрут; есть только на Android. */
 @Composable
-fun App() {
+fun App(watchLink: WatchLink? = null) = CompositionLocalProvider(LocalWatchLink provides watchLink) {
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
         // Back stack — обычный список ключей, которым владеем мы сами
         val startCity = remember { LastCity.load() }
@@ -142,8 +149,10 @@ fun App() {
                             routesRepository = AppContainer.routesRepository,
                             favorites = AppContainer.favorites,
                             recent = AppContainer.recentPlaces,
+                            chipSettings = AppContainer.chipSettings,
                             onChangeCity = { cityPickerOpen = true },
                             onOpenDetails = { backStack.add(it) },
+                            onOpenProfile = { backStack.add(ProfileKey) },
                             routeTo = { routeTo },
                             onRouteHandled = { routeTo = null },
                         )
@@ -156,6 +165,7 @@ fun App() {
                             },
                             onBack = goBack,
                         )
+                        profileEntries(AppContainer.chipSettings, onOpenChips = { backStack.add(ChipsKey) }, onBack = goBack)
                         translatorEntry(translator, onBack = goBack)
                     },
                 )

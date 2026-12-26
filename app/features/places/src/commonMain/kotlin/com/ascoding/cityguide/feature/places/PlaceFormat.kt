@@ -88,6 +88,24 @@ private val kindTitles = mapOf(
     "guest_house" to "Гостевой дом",
     "clinic" to "Клиника",
     "college" to "Колледж",
+    "cinema" to "Кинотеатр",
+    "theatre" to "Театр",
+    "bowling_alley" to "Боулинг",
+    "amusement_arcade" to "Игровые автоматы",
+    "escape_game" to "Квест",
+    "shoes" to "Обувь",
+    "mobile_phone" to "Телефоны",
+    "computer" to "Компьютеры",
+    "florist" to "Цветы",
+    "gift" to "Подарки",
+    "hairdresser" to "Парикмахерская",
+    "dry_cleaning" to "Химчистка",
+    "veterinary" to "Ветклиника",
+    "pet" to "Зоомагазин",
+    "charging_station" to "Зарядка для электромобилей",
+    "tyres" to "Шиномонтаж",
+    "car_wash" to "Автомойка",
+    "kindergarten" to "Детский сад",
     "building" to "Здание",
     "street" to "Улица",
     "residential" to "Жилой комплекс",
@@ -111,6 +129,21 @@ internal val Place.kindTitle: String
         Category.HOSPITAL -> "Больница"
         Category.PHARMACY -> "Аптека"
         Category.UNIVERSITY -> "Вуз"
+        Category.ENTERTAINMENT -> "Развлечения"
+        Category.PLAYGROUND -> "Детская площадка"
+        Category.CLOTHES -> "Магазин одежды"
+        Category.ELECTRONICS -> "Магазин электроники"
+        Category.GIFTS -> "Цветы и подарки"
+        Category.BEAUTY -> "Салон красоты"
+        Category.LAUNDRY -> "Прачечная"
+        Category.POST -> "Почта"
+        Category.PETS -> "Для животных"
+        Category.DENTIST -> "Стоматология"
+        Category.FUEL -> "Заправка"
+        Category.CAR_SERVICE -> "Автосервис"
+        Category.TOILET -> "Туалет"
+        Category.SCHOOL -> "Школа"
+        Category.LIBRARY -> "Библиотека"
         Category.ADDRESS -> "Адрес"
     }
 

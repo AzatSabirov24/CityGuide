@@ -44,8 +44,9 @@ Database settings come from environment variables `DB_URL`, `DB_USER`, `DB_PASSW
 migrations, users add others in the app (`POST /cities/{osmId}`);
 `IMPORT_CITY=bangkok ./gradlew :server:importOsm` imports a single city.
 Places come from OpenStreetMap and are completed from [Overture Maps](https://overturemaps.org).
-Walking routes come from our own OSRM (`routing/`), which crosses big roads only at crossings. Re-run
-`routing/build.sh` to refresh the map. Without it, outside Almaty and for cars the server uses the public OSRM.
+Walking routes come from our own [Valhalla](https://github.com/valhalla/valhalla) (`routing/`), which follows
+sidewalks, crossings and footpaths. Re-run `routing/build.sh` to refresh the map. Outside Almaty or without it the
+server asks the public FOSSGIS Valhalla; car routes come from the public OSRM.
 
 Ratings, photos and reviews are shown by the Google Places UI Kit card. It needs `GOOGLE_PLACES_KEY` in
 `local.properties`; without the key the apps show only our own data. The website needs its own

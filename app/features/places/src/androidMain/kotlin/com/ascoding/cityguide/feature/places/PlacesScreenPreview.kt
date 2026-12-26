@@ -38,5 +38,6 @@ private fun PlacesScreenPreview() {
         onRetry = {},
         onChangeCity = {},
         onOpenDetails = {},
+        onOpenProfile = {},
     )
 }

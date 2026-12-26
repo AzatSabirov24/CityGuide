@@ -35,11 +35,11 @@ rsync -az server/build/libs/server-all.jar "$HOST:$DIR/server.jar"
 rsync -az --delete-after --exclude '*.map' app/webApp/build/dist/composeWebCompatibility/productionExecutable/ "$HOST:$DIR/site/"
 
 ROUTING=${1:-}
-if [ "$ROUTING" != "--routing" ] && ! ssh "$HOST" "test -f $DIR/routing/city.osrm.properties"; then
+if [ "$ROUTING" != "--routing" ] && ! ssh "$HOST" "test -f $DIR/routing/valhalla_tiles.tar"; then
   ROUTING=--routing # первая выкладка: карты на сервере ещё нет
 fi
 if [ "$ROUTING" = "--routing" ]; then
-  [ -f routing/data/city.osrm.properties ] || { echo "Нет карты маршрутов: сначала routing/build.sh" >&2; exit 1; }
+  [ -f routing/data/valhalla_tiles.tar ] || { echo "Нет карты маршрутов: сначала routing/build.sh" >&2; exit 1; }
   echo "Копируем карту маршрутов..."
   # Исходные дороги (city.osm) серверу не нужны
   rsync -az --delete --exclude 'city.osm*' routing/data/ "$HOST:$DIR/routing/"

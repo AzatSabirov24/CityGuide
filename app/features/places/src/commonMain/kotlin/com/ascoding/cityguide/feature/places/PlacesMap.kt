@@ -50,6 +50,7 @@ import org.maplibre.compose.location.LocationState
 import org.maplibre.compose.map.LocalMapState
 import org.maplibre.compose.map.MapState
 import org.maplibre.compose.map.MaplibreMap
+import org.maplibre.compose.overlay.include
 import org.maplibre.compose.map.rememberMapState
 import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.compose.sources.rememberGeoJsonSource
@@ -276,10 +277,12 @@ internal fun PlacesMap(
         }
     }
 
+    val attributionOverlay = remember(mapState) { mapOverlay(mapState) }
     MaplibreMap(
         modifier = modifier.onSizeChanged { mapHeight = with(density) { it.height.toDp() } },
         state = mapState,
         viewportInsets = covered,
+        overlay = { include(attributionOverlay) },
         interactions = MapInteractions {
             callbacks {
                 click {

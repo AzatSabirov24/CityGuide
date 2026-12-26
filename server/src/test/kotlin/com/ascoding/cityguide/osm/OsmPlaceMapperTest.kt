@@ -56,6 +56,8 @@ class OsmPlaceMapperTest {
         assertEquals(Category.SIGHT, category("leisure" to "park", "tourism" to "attraction"))
         assertEquals(Category.CAFE, category("amenity" to "cafe", "tourism" to "attraction"))
         assertEquals(Category.HOTEL, category("amenity" to "parking", "tourism" to "hotel"))
+        assertEquals(Category.FUEL, category("amenity" to "fuel", "shop" to "convenience"))
+        assertEquals(Category.BEAUTY, category("shop" to "hairdresser"))
     }
 
     @Test
@@ -76,6 +78,7 @@ class OsmPlaceMapperTest {
         assertEquals(Category.BANK to "Банкомат Kaspi", place("amenity" to "atm", "operator" to "Kaspi"))
         assertEquals(Category.BANK to "Halyk ATM", place("amenity" to "atm", "name" to "Halyk ATM"))
         assertEquals(Category.BANK to "Банкомат", place("amenity" to "atm"))
+        assertEquals(Category.TOILET to "Туалет", place("amenity" to "toilets"))
         assertEquals(Category.BANK to "Обмен валюты", place("amenity" to "bureau_de_change"))
         assertEquals(Category.SHOP to "Магазин без названия", place("shop" to "convenience"))
         assertEquals(Category.SHOP to "Зелёный базар", place("amenity" to "marketplace", "name" to "Зелёный базар"))
@@ -85,11 +88,11 @@ class OsmPlaceMapperTest {
 
     @Test
     fun `unsupported amenity, missing name or coordinates are skipped`() {
-        val fuel = OsmElement("node", 1, 43.0, 76.0, tags = mapOf("amenity" to "fuel", "name" to "Заправка"))
+        val parking = OsmElement("node", 1, 43.0, 76.0, tags = mapOf("amenity" to "parking", "name" to "Парковка"))
         val noName = OsmElement("node", 2, 43.0, 76.0, tags = mapOf("amenity" to "bank", "name" to "  "))
         val noCoordinates = OsmElement("way", 3, tags = mapOf("amenity" to "cafe", "name" to "Кафе"))
 
-        assertNull(OsmPlaceMapper.toPlace(fuel))
+        assertNull(OsmPlaceMapper.toPlace(parking))
         assertNull(OsmPlaceMapper.toPlace(noName))
         assertNull(OsmPlaceMapper.toPlace(noCoordinates))
     }

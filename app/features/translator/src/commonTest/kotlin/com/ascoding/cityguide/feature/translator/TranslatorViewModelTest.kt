@@ -87,13 +87,24 @@ class TranslatorViewModelTest {
     }
 
     @Test
-    fun speechIsAppendedInChosenLanguage() {
-        vm.onTextChange("Где")
+    fun speechReplacesTextInChosenLanguage() = runTest(dispatcher) {
+        vm.onTextChange("вокзал")
+        vm.onTranslate()
+        advanceUntilIdle()
         vm.onVoiceResult("Coffee Boom")
-        assertEquals(TranslatorUiState("Где Coffee Boom"), vm.state.value)
+        assertEquals(TranslatorUiState("Coffee Boom"), vm.state.value)
         vm.onVoiceResult(null)
-        assertEquals("Где Coffee Boom", vm.state.value.text)
+        assertEquals("Coffee Boom", vm.state.value.text)
         assertIs<TranslationResult.Error>(vm.state.value.result)
+    }
+
+    @Test
+    fun clearingRemovesTranslationAndKeepsLanguages() = runTest(dispatcher) {
+        vm.onTextChange("station")
+        vm.onTranslate()
+        advanceUntilIdle()
+        vm.onTextChange("")
+        assertEquals(TranslatorUiState("", Language.ENGLISH, Language.RUSSIAN), vm.state.value)
     }
 
     @Test

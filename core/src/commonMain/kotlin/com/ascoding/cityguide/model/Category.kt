@@ -59,6 +59,61 @@ enum class Category {
     @SerialName("university")
     UNIVERSITY,
 
+    /** Кинотеатры, театры, боулинг и квесты. */
+    @SerialName("entertainment")
+    ENTERTAINMENT,
+
+    @SerialName("playground")
+    PLAYGROUND,
+
+    /** Одежда и обувь. */
+    @SerialName("clothes")
+    CLOTHES,
+
+    /** Электроника, телефоны и компьютеры. */
+    @SerialName("electronics")
+    ELECTRONICS,
+
+    /** Цветы и подарки. */
+    @SerialName("gifts")
+    GIFTS,
+
+    /** Парикмахерские и салоны красоты. */
+    @SerialName("beauty")
+    BEAUTY,
+
+    /** Прачечные и химчистки. */
+    @SerialName("laundry")
+    LAUNDRY,
+
+    @SerialName("post")
+    POST,
+
+    /** Ветклиники и зоомагазины. */
+    @SerialName("pets")
+    PETS,
+
+    @SerialName("dentist")
+    DENTIST,
+
+    /** Заправки и зарядки для электромобилей. */
+    @SerialName("fuel")
+    FUEL,
+
+    /** Автосервисы, шиномонтаж и мойки. */
+    @SerialName("car_service")
+    CAR_SERVICE,
+
+    @SerialName("toilet")
+    TOILET,
+
+    /** Школы и детские сады. */
+    @SerialName("school")
+    SCHOOL,
+
+    @SerialName("library")
+    LIBRARY,
+
     /** Дома, улицы и районы: в базе их нет, они приходят только из поиска. */
     @SerialName("address")
     ADDRESS;

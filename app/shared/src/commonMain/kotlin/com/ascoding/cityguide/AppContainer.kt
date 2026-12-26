@@ -2,6 +2,7 @@ package com.ascoding.cityguide
 
 import com.ascoding.cityguide.core.network.createHttpClient
 import com.ascoding.cityguide.feature.cities.data.CitiesRepository
+import com.ascoding.cityguide.feature.places.data.ChipSettings
 import com.ascoding.cityguide.feature.places.data.PlacesRepository
 import com.ascoding.cityguide.feature.places.data.RoutesRepository
 import com.ascoding.cityguide.feature.places.data.SavedPlaces
@@ -23,4 +24,5 @@ internal object AppContainer {
     private val settings by lazy { runCatching { Settings() }.getOrNull() }
     val favorites by lazy { SavedPlaces("favorites", settings) }
     val recentPlaces by lazy { SavedPlaces("recent", settings, limit = 10) }
+    val chipSettings by lazy { ChipSettings(settings) }
 }

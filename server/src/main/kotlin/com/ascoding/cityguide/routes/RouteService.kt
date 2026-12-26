@@ -10,6 +10,10 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.http.HttpHeaders
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
@@ -30,21 +34,22 @@ interface RouteService {
 }
 
 /**
- * Маршруты OSRM на данных OpenStreetMap.
+ * Маршруты по данным OpenStreetMap.
  *
- * Пешком — свой OSRM из docker-compose: он переходит дороги по переходам (routing/foot-crossings.lua).
- * На машине, вне его карты и когда он не запущен — публичный сервер FOSSGIS, ключ не нужен.
- * Запрос идёт через наш сервер, чтобы соблюдать правила сервиса (User-Agent, не чаще раза
+ * Пешком — Valhalla: он ведёт по тротуарам, переходам и пешеходным дорожкам. Сначала свой из
+ * docker-compose (карта одного города, routing/build.sh), вне его карты и когда он не запущен — публичный
+ * сервер FOSSGIS. На машине — публичный OSRM того же FOSSGIS. Ключи не нужны.
+ * Запрос идёт через наш сервер, чтобы соблюдать правила публичных сервисов (User-Agent, не чаще раза
  * в секунду) и менять поставщика, не обновляя приложения.
  *
  * ponytail: одна очередь на всех подходит для разработки; для публичного запуска
- * и машине нужен свой OSRM или платный сервис.
+ * нужны свои серверы на все города или платный сервис.
  */
-class OsrmRouteService(
+class OsmRouteService(
     private val ownFootUrl: String = System.getenv("ROUTING_URL") ?: "http://localhost:5001",
 ) : RouteService {
 
-    // Не CIO: он не может установить TLS-соединение с этим сервером
+    // Не CIO: он не может установить TLS-соединение с серверами FOSSGIS
     private val client = HttpClient(Java) {
         install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
         install(HttpTimeout) { requestTimeoutMillis = 15.seconds.inWholeMilliseconds }
@@ -54,32 +59,48 @@ class OsrmRouteService(
     private val mutex = Mutex()
     private var nextRequestAt = TimeSource.Monotonic.markNow()
 
-    override suspend fun findRoute(from: GeoPoint, to: GeoPoint, mode: TravelMode): Route? {
-        if (mode == TravelMode.FOOT) findOwnRoute(from, to)?.let { return it }
+    override suspend fun findRoute(from: GeoPoint, to: GeoPoint, mode: TravelMode): Route? = when (mode) {
+        TravelMode.FOOT -> findOwnFootRoute(from, to) ?: publicService {
+            requestValhalla("https://valhalla1.openstreetmap.de", from, to).toRoute()
+        }
+        TravelMode.CAR -> publicService {
+            requestOsrm("https://routing.openstreetmap.de/routed-car", from, to).toRoute()
+        }
+    }
+
+    /** Публичные серверы просят не чаще запроса в секунду. */
+    private suspend fun <T> publicService(request: suspend () -> T): T {
         mutex.withLock {
             delay(-nextRequestAt.elapsedNow())
             nextRequestAt = TimeSource.Monotonic.markNow() + 1.seconds
         }
-        return request("https://routing.openstreetmap.de/routed-${mode.apiName}", from, to).toRoute()
+        return request()
     }
 
-    /** null, если этих мест нет на нашей карте или свой OSRM недоступен. */
-    private suspend fun findOwnRoute(from: GeoPoint, to: GeoPoint): Route? = try {
-        withTimeoutOrNull(OWN_TIMEOUT) { request(ownFootUrl, from, to) }?.takeIf { it.isOnMap }?.toRoute()
+    /** null, если этих мест нет на нашей карте или свой Valhalla недоступен: тогда спросим публичный. */
+    private suspend fun findOwnFootRoute(from: GeoPoint, to: GeoPoint): Route? = try {
+        withTimeoutOrNull(OWN_TIMEOUT) { requestValhalla(ownFootUrl, from, to) }?.toRoute()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        log.warn("Свой сервер маршрутов недоступен, переходы через дорогу не проверяются: {}", e.toString())
+        log.warn("Свой сервер маршрутов недоступен, берём публичный: {}", e.toString())
         null
     }
 
+    /** На ошибки Valhalla отвечает кодом 400 и JSON с [ValhallaResponse.errorCode]. */
+    private suspend fun requestValhalla(baseUrl: String, from: GeoPoint, to: GeoPoint): ValhallaResponse =
+        client.post("$baseUrl/route") {
+            contentType(ContentType.Application.Json)
+            setBody(ValhallaRequest.pedestrian(from, to))
+        }.body()
+
     /** Способ передвижения задаёт сервер, а driving в пути — часть формата OSRM. */
-    private suspend fun request(baseUrl: String, from: GeoPoint, to: GeoPoint): OsrmResponse = client.get(
+    private suspend fun requestOsrm(baseUrl: String, from: GeoPoint, to: GeoPoint): OsrmResponse = client.get(
         "$baseUrl/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson",
     ).body()
 
     private companion object {
-        val log = LoggerFactory.getLogger(OsrmRouteService::class.java)
+        val log = LoggerFactory.getLogger(OsmRouteService::class.java)
         val OWN_TIMEOUT = 3.seconds
     }
 }
@@ -89,11 +110,7 @@ class OsrmRouteService(
 internal data class OsrmResponse(
     val code: String,
     val routes: List<OsrmRoute> = emptyList(),
-    val waypoints: List<OsrmWaypoint> = emptyList(),
 ) {
-    /** Точку вне своей карты OSRM молча переносит на ближайшую дорогу, хоть за тысячу километров. */
-    val isOnMap: Boolean get() = waypoints.all { it.distance <= MAX_METERS_TO_ROAD }
-
     fun toRoute(): Route? = when (code) {
         "Ok" -> routes.firstOrNull()?.let { route ->
             Route(
@@ -112,9 +129,3 @@ internal data class OsrmRoute(val distance: Double, val duration: Double, val ge
 
 @Serializable
 internal data class OsrmGeometry(val coordinates: List<List<Double>>)
-
-/** [distance] — метры от запрошенной точки до дороги, к которой её привязали. */
-@Serializable
-internal data class OsrmWaypoint(val distance: Double)
-
-private const val MAX_METERS_TO_ROAD = 500

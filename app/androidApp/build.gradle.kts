@@ -14,6 +14,10 @@ kotlin {
 dependencies {
     implementation(project(":app:shared"))
     implementation(project(":app:core:network"))
+    // Связь с часами: протокол и кнопка часов живут в фиче мест
+    implementation(project(":app:features:places"))
+    implementation(libs.playServices.wearable)
+    implementation(libs.kotlinx.coroutinesPlayServices)
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.fragment)
@@ -43,6 +47,9 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String", "GOOGLE_PLACES_KEY", "\"$googlePlacesKey\"")
+        // Телефонов на x86 почти нет, а эмуляторы на Mac с Apple Silicon — arm64.
+        // Движок карты для x86 добавлял к APK ~25 МБ
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     packaging {
         resources {

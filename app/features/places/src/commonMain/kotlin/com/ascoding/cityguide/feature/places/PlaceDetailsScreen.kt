@@ -48,6 +48,7 @@ import com.ascoding.cityguide.feature.places.data.PlacesRepository
 import com.ascoding.cityguide.model.Category
 import com.ascoding.cityguide.model.Photo
 import com.ascoding.cityguide.model.Place
+import com.ascoding.cityguide.model.TravelMode
 
 /**
  * Подробности о месте. Если оно есть в Google, вместо наших данных — карточка с рейтингом, фото и отзывами.
@@ -81,6 +82,7 @@ fun PlaceDetailsScreen(
             TopAppBar(
                 title = { Text(place.kindTitle) },
                 actions = {
+                    WatchButton(place)
                     FavoriteButton(favorite, onFavoriteToggle)
                     TextButton(onClick = onBack) { Text("Закрыть") }
                 },
@@ -198,9 +200,13 @@ private fun DetailRow(label: String, value: String, onClick: (() -> Unit)? = nul
     HorizontalDivider()
 }
 
-/** Универсальная ссылка: на телефоне откроется приложение карт, иначе — сайт. */
-internal fun googleRouteUrl(place: Place): String =
-    "https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lon}"
+/** Универсальная ссылка: на телефоне откроется приложение карт, иначе — сайт. Без [mode] Google выберет сам. */
+internal fun googleRouteUrl(place: Place, mode: TravelMode? = null): String =
+    "https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lon}" + when (mode) {
+        TravelMode.FOOT -> "&travelmode=walking"
+        TravelMode.CAR -> "&travelmode=driving"
+        null -> ""
+    }
 
 /** Google не знает транспорт Алматы, поэтому там — 2ГИС. */
 internal fun transitRouteUrl(place: Place): String =

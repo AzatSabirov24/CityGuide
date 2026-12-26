@@ -5,7 +5,7 @@
 | Что | Зачем |
 |---|---|
 | `db` | база PostgreSQL + PostGIS |
-| `routing` | пешие маршруты (OSRM) |
+| `routing` | пешие маршруты (Valhalla) |
 | `server` | Ktor-сервер |
 | `caddy` | принимает HTTPS на 443, раздаёт сайт из `site/` и передаёт остальные запросы серверу; сам получает сертификат |
 
@@ -163,4 +163,4 @@ ssh root@IP 'cd /opt/cityguide && docker compose exec -T db pg_dump -U cityguide
   и посмотрите `docker compose logs caddy`. Let's Encrypt проверяет домен через порт 80, он должен быть открыт.
 - **Сервер перезапускается по кругу** — `docker compose logs server`; чаще всего неверный `DB_PASSWORD`
   после того, как база уже создана с другим паролем.
-- **Нет маршрутов с учётом переходов** — `docker compose logs routing`; выложите карту: `deploy/deploy.sh --routing`.
+- **Пешие маршруты строит публичный Valhalla, а не свой** — `docker compose logs routing`; выложите карту: `deploy/deploy.sh --routing`.

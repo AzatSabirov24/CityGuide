@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -28,6 +29,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -42,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +64,8 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ascoding.cityguide.api.ApiContract
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun TranslatorRoute(viewModel: TranslatorViewModel, onBack: () -> Unit) {
@@ -157,22 +163,32 @@ private fun InputCard(
     val loading = state.result == TranslationResult.Loading
     Surface(shape = CardShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column {
-            TextField(
-                value = state.text,
-                onValueChange = onTextChange,
-                placeholder = { Text("Введите текст", style = MaterialTheme.typography.headlineSmall) },
-                textStyle = MaterialTheme.typography.headlineSmall,
-                minLines = 4,
-                maxLines = 10,
-                // Рамка не нужна: поле — это вся карточка
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-            )
+            Row {
+                TextField(
+                    value = state.text,
+                    onValueChange = onTextChange,
+                    placeholder = { Text("Введите текст", style = MaterialTheme.typography.headlineSmall) },
+                    textStyle = MaterialTheme.typography.headlineSmall,
+                    minLines = 4,
+                    maxLines = 10,
+                    // Рамка не нужна: поле — это вся карточка
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                    modifier = Modifier.weight(1f).padding(start = 4.dp, top = 4.dp, bottom = 4.dp),
+                )
+                // Место под крестик занято всегда, чтобы текст не прыгал
+                Box(Modifier.padding(top = 8.dp, end = 8.dp).size(48.dp)) {
+                    if (state.text.isNotEmpty()) {
+                        IconButton(onClick = { onTextChange("") }) {
+                            Icon(CloseIcon, contentDescription = "Очистить")
+                        }
+                    }
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -213,10 +229,18 @@ private fun TranslationCard(language: Language, text: String) {
         color = MaterialTheme.colorScheme.primaryContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 4.dp)) {
-            Text(language.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Column(Modifier.padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = language.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                CopyButton(text, Modifier.offset(x = 12.dp))
+            }
             SelectionContainer {
-                Text(text, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 8.dp))
+                Text(text, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 4.dp))
             }
             // Подпись рядом с переводом обязательна по правилам Google
             TextButton(
@@ -225,6 +249,33 @@ private fun TranslationCard(language: Language, text: String) {
                 modifier = Modifier.align(Alignment.End),
             ) { Text("powered by Google Translate", style = MaterialTheme.typography.labelSmall) }
         }
+    }
+}
+
+@Composable
+private fun CopyButton(text: String, modifier: Modifier = Modifier) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var copied by remember(text) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(2000)
+            copied = false
+        }
+    }
+    IconButton(
+        onClick = {
+            scope.launch {
+                clipboard.setClipEntry(textClipEntry(text))
+                copied = true
+            }
+        },
+        modifier = modifier,
+    ) {
+        Icon(
+            imageVector = if (copied) CheckIcon else CopyIcon,
+            contentDescription = if (copied) "Скопировано" else "Скопировать перевод",
+        )
     }
 }
 
@@ -282,6 +333,18 @@ private val CardShape = RoundedCornerShape(28.dp)
 private val DropDownIcon by lazy { icon("ArrowDropDown", "M7,10l5,5 5,-5z") }
 private val SwapIcon by lazy {
     icon("SwapHoriz", "M6.99,11L3,15l3.99,4v-3H14v-2H6.99v-3zM21,9l-3.99,-4v3H10v2h7.01v3L21,9z")
+}
+
+private val CloseIcon by lazy {
+    icon("Close", "M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z")
+}
+private val CheckIcon by lazy { icon("Check", "M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z") }
+private val CopyIcon by lazy {
+    icon(
+        "ContentCopy",
+        "M16,1L4,1c-1.1,0 -2,0.9 -2,2v14h2L4,3h12L16,1zM19,5L8,5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h11" +
+            "c1.1,0 2,-0.9 2,-2L21,7c0,-1.1 -0.9,-2 -2,-2zM19,21L8,21L8,7h11v14z",
+    )
 }
 
 private val MicIcon by lazy {

@@ -113,6 +113,7 @@ internal fun PlacesRoute(
     city: City,
     onChangeCity: () -> Unit,
     onOpenDetails: (Place) -> Unit,
+    onOpenProfile: () -> Unit,
     routeTo: Place?,
     onRouteHandled: () -> Unit,
     viewModel: PlacesViewModel,
@@ -191,6 +192,7 @@ internal fun PlacesRoute(
         onRetry = viewModel::onRetry,
         onChangeCity = onChangeCity,
         onOpenDetails = onOpenDetails,
+        onOpenProfile = onOpenProfile,
     )
 }
 
@@ -224,6 +226,7 @@ fun PlacesScreen(
     onRetry: () -> Unit,
     onChangeCity: () -> Unit,
     onOpenDetails: (Place) -> Unit,
+    onOpenProfile: () -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.locationFailed) {
@@ -243,6 +246,7 @@ fun PlacesScreen(
             onRecentSelected = { if (isMapSupported) onRecentSelected(it) else onOpenDetails(it) },
             onRecentClear = onRecentClear,
             onOpenList = { listOpen = true },
+            onOpenProfile = onOpenProfile,
             modifier = modifier,
         )
     }
@@ -286,6 +290,7 @@ private fun TopControls(
     onRecentSelected: (Place) -> Unit,
     onRecentClear: () -> Unit,
     onOpenList: () -> Unit,
+    onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -308,7 +313,7 @@ private fun TopControls(
                 )
             }
         } else {
-            SearchBar(city, state, onOpenSearch = { searchOpen = true }, onSearchClear, onChangeCity, onFilterSelected)
+            SearchBar(city, state, onOpenSearch = { searchOpen = true }, onSearchClear, onChangeCity, onFilterSelected, onOpenProfile)
         }
         ChipRow {
             // Без карты список и так на экране
@@ -321,8 +326,7 @@ private fun TopControls(
                     shape = CircleShape,
                 )
             }
-            // Избранное — звёздочка в строке поиска
-            (PlaceFilter.entries - PlaceFilter.FAVORITES).forEach { filter ->
+            state.chips.forEach { filter ->
                 ElevatedFilterChip(
                     selected = state.searchText == null && filter == state.selectedFilter,
                     onClick = { onFilterSelected(filter) },
@@ -344,6 +348,7 @@ private fun SearchBar(
     onSearchClear: () -> Unit,
     onChangeCity: () -> Unit,
     onFilterSelected: (PlaceFilter) -> Unit,
+    onOpenProfile: () -> Unit,
 ) {
     Surface(
         shape = CircleShape,
@@ -380,9 +385,14 @@ private fun SearchBar(
             IconToggleButton(
                 checked = favoritesShown,
                 onCheckedChange = { onFilterSelected(PlaceFilter.FAVORITES) },
-                modifier = Modifier.padding(end = 4.dp),
             ) {
                 Icon(if (favoritesShown) StarIcon else StarBorderIcon, contentDescription = PlaceFilter.FAVORITES.title)
+            }
+            // Во время поиска место нужнее запросу
+            if (state.searchText == null) {
+                IconButton(onClick = onOpenProfile, modifier = Modifier.padding(end = 4.dp)) {
+                    Icon(ProfileIcon, contentDescription = "Профиль")
+                }
             }
         }
     }
@@ -618,6 +628,7 @@ private fun PlaceCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            WatchButton(place)
             FavoriteButton(favorite, onFavoriteToggle)
             IconButton(onClick = onClose) { Icon(CloseIcon, contentDescription = "Закрыть") }
         }
@@ -781,6 +792,13 @@ internal val CloseIcon by lazy {
         "M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z",
     )
 }
+private val ProfileIcon by lazy {
+    icon(
+        "Person",
+        "M12,12c2.21,0 4,-1.79 4,-4s-1.79,-4 -4,-4 -4,1.79 -4,4 1.79,4 4,4z" +
+            "M12,14c-2.67,0 -8,1.34 -8,4v2h16v-2c0,-2.66 -5.33,-4 -8,-4z",
+    )
+}
 private val StarIcon by lazy {
     icon("Star", "M12,17.27L18.18,21l-1.64,-7.03L22,9.24l-7.19,-0.61L12,2 9.19,8.63 2,9.24l5.46,4.73L5.82,21z")
 }
@@ -801,6 +819,13 @@ private val DirectionsIcon by lazy {
             "l9,-9c0.39,-0.38 0.39,-1.01 0,-1.41zM14,14.5V12h-4v3H8v-4c0,-0.55 0.45,-1 1,-1h5V7.5l3.5,3.5 -3.5,3.5z",
     )
 }
+internal val WatchIcon by lazy {
+    icon(
+        "Watch",
+        "M20,12c0,-2.54 -1.19,-4.81 -3.04,-6.27L16,0H8l-0.95,5.73C5.19,7.19 4,9.45 4,12s1.19,4.81 3.05,6.27L8,24h8" +
+            "l0.96,-5.73C18.81,16.81 20,14.54 20,12zM6,12c0,-3.31 2.69,-6 6,-6s6,2.69 6,6 -2.69,6 -6,6 -6,-2.69 -6,-6z",
+    )
+}
 private val MyLocationIcon by lazy {
     icon(
         "MyLocation",
@@ -811,7 +836,7 @@ private val MyLocationIcon by lazy {
     )
 }
 
-private fun icon(name: String, path: String): ImageVector =
+internal fun icon(name: String, path: String): ImageVector =
     ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
         .addPath(addPathNodes(path), pathFillType = PathFillType.EvenOdd, fill = SolidColor(Color.Black))
         .build()

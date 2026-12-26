@@ -13,11 +13,14 @@ class SearchTermsTest {
         }
         listOf("вуз", "ВУЗы", "университеты").forEach { assertEquals(listOf(Category.UNIVERSITY), categoriesFor(it), it) }
         assertEquals(listOf(Category.FAST_FOOD), categoriesFor("фаст фуд"))
+        assertEquals(listOf(Category.DENTIST), categoriesFor("стоматология"))
+        assertEquals(listOf(Category.PETS), categoriesFor("ветклиника"))
+        assertEquals(listOf(Category.FUEL), categoriesFor("заправки"))
     }
 
     @Test
     fun `other words and names are not kinds`() {
-        listOf("барбершоп", "банкомат 24", "Больница №7", "парковка", "").forEach {
+        listOf("барбекю", "банкомат 24", "Больница №7", "парковка", "").forEach {
             assertEquals(emptyList(), categoriesFor(it), it)
         }
     }

@@ -85,7 +85,7 @@
 | код в `server/` или `core/` | остановить сервер (Ctrl+C) и снова `./gradlew :server:run` |
 | код в `app/` | пересобрать приложение, сервер не трогать |
 | `docker-compose.yml` | `docker compose up -d` |
-| правила пешеходов `routing/foot-crossings.lua` | `routing/build.sh --no-download`, затем `docker compose up -d --force-recreate routing` |
+| новая версия Valhalla (в `routing/build.sh` и обоих `docker-compose.yml`) | `routing/build.sh --no-download`, затем `docker compose up -d --force-recreate routing` |
 | нужна свежая карта дорог | `routing/build.sh`, затем `docker compose up -d --force-recreate routing` |
 | нужны свежие места | `IMPORT_CITY=almaty ./gradlew :server:importOsm`, сервер можно не останавливать |
 
@@ -133,8 +133,10 @@ docker compose ps -a
 | `GOOGLE_TRANSLATE_KEY` | из `local.properties` | ключ Google для переводчика |
 | `IMPORT_CITY` | все города | какой город импортировать |
 
-Если `cityguide-routing` не запущен, а также для машины и других городов, маршруты строит публичный
-сервис OSRM. Переходы через дорогу он не проверяет.
+Пешие маршруты строит Valhalla: он ведёт по тротуарам, переходам и пешеходным дорожкам. Свой
+`cityguide-routing` знает только Алматы; для других городов и когда он не запущен сервер спрашивает
+публичный Valhalla FOSSGIS. Маршруты на машине — от публичного OSRM, без учёта пробок. Кому нужны пробки,
+транспорт или голосовая навигация, у маршрута есть кнопка «Google Карты».
 
 ## Карточки Google
 

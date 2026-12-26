@@ -32,6 +32,8 @@ import androidx.wear.compose.material3.IconButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
+import com.ascoding.cityguide.feature.places.AttributionTextColor
+import com.ascoding.cityguide.feature.places.CollapsingAttribution
 import com.ascoding.cityguide.feature.places.RouteContent
 import com.ascoding.cityguide.feature.places.RouteMap
 import com.ascoding.cityguide.feature.places.RouteUiState
@@ -86,18 +88,19 @@ fun NavigationScreen(
                     }
                 }
             }
-            Text(
-                text = "OpenFreeMap © OpenMapTiles\n© OpenStreetMap",
-                fontSize = 7.sp,
-                lineHeight = 8.sp,
-                textAlign = TextAlign.Center,
-                color = Color.White,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 6.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 4.dp),
-            )
+            // Лицензия требует подпись, но её можно свернуть: через несколько секунд остаётся кнопка «i»
+            CollapsingAttribution(
+                buttonSize = 20.dp,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+            ) {
+                Text(
+                    text = "OpenFreeMap © OpenMapTiles\n© OpenStreetMap",
+                    fontSize = 7.sp,
+                    lineHeight = 8.sp,
+                    textAlign = TextAlign.Center,
+                    color = AttributionTextColor,
+                )
+            }
         }
     }
     AlertDialog(

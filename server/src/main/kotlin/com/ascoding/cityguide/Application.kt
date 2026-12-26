@@ -23,7 +23,7 @@ import com.ascoding.cityguide.places.NominatimAddressFinder
 import com.ascoding.cityguide.places.PlacesRepository
 import com.ascoding.cityguide.places.PostgresPlacesRepository
 import com.ascoding.cityguide.places.placesRoutes
-import com.ascoding.cityguide.routes.OsrmRouteService
+import com.ascoding.cityguide.routes.OsmRouteService
 import com.ascoding.cityguide.routes.RouteService
 import com.ascoding.cityguide.routes.routeRoutes
 import io.ktor.serialization.kotlinx.json.json
@@ -64,7 +64,7 @@ fun main() {
         ?: Translator { _, _, _ -> null }
 
     embeddedServer(Netty, port = ApiContract.SERVER_PORT, host = "0.0.0.0") {
-        module(placesRepository, citiesRepository, OsrmRouteService(), cityFinder, addressFinder, downloads, google, translator)
+        module(placesRepository, citiesRepository, OsmRouteService(), cityFinder, addressFinder, downloads, google, translator)
     }.start(wait = true)
 }
 

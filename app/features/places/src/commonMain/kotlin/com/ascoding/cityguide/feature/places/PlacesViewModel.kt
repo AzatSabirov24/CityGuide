@@ -3,6 +3,7 @@ package com.ascoding.cityguide.feature.places
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ascoding.cityguide.api.ApiContract
+import com.ascoding.cityguide.feature.places.data.ChipSettings
 import com.ascoding.cityguide.feature.places.data.PlacesRepository
 import com.ascoding.cityguide.feature.places.data.SavedPlaces
 import com.ascoding.cityguide.model.BoundingBox
@@ -20,20 +21,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
-/** Чипсы на карте; остальные категории находятся через поиск. */
-enum class PlaceFilter(val title: String, val categories: List<Category>) {
-    /** Места с устройства, а не с сервера. */
-    FAVORITES("Избранное", emptyList()),
-    EAT("Еда", listOf(Category.CAFE, Category.FOOD, Category.FAST_FOOD)),
-    BAR("Бары", listOf(Category.BAR)),
-    SIGHT("Интересное", listOf(Category.SIGHT)),
-    SHOP("Магазины", listOf(Category.SHOP)),
-    MONEY("Деньги", listOf(Category.BANK)),
-    PHARMACY("Аптеки", listOf(Category.PHARMACY)),
-    MASSAGE("Массаж", listOf(Category.MASSAGE)),
-}
-
 data class PlacesUiState(
+    /** Чипсы, которые выбрал пользователь. */
+    val chips: List<PlaceFilter> = ChipSettings.DEFAULT,
     val selectedFilter: PlaceFilter = PlaceFilter.EAT,
     /** Что ищем вместо [selectedFilter]; null — поиск не открыт. */
     val searchText: String? = null,
@@ -68,9 +58,12 @@ class PlacesViewModel(
     private val repository: PlacesRepository,
     private val favorites: SavedPlaces,
     private val recent: SavedPlaces,
+    private val chipSettings: ChipSettings = ChipSettings(null),
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(PlacesUiState())
+    private val _state = MutableStateFlow(
+        chipSettings.chips.value.let { PlacesUiState(chips = it, selectedFilter = it.first()) },
+    )
     val state: StateFlow<PlacesUiState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
@@ -89,6 +82,7 @@ class PlacesViewModel(
 
     init {
         load()
+        viewModelScope.launch { chipSettings.chips.collect(::onChipsChanged) }
         viewModelScope.launch {
             recent.places(city.id).collect { places -> _state.update { it.copy(recent = places) } }
         }
@@ -101,6 +95,17 @@ class PlacesViewModel(
                     it.copy(favorites = places, content = if (shown) PlacesContent.Success(places) else it.content)
                 }
             }
+        }
+    }
+
+    /** Выбранный чипс убрали — показываем первый из оставшихся. */
+    private fun onChipsChanged(chips: List<PlaceFilter>) {
+        val current = _state.value
+        val keep = current.selectedFilter == PlaceFilter.FAVORITES || current.selectedFilter in chips
+        _state.update { it.copy(chips = chips, selectedFilter = if (keep) it.selectedFilter else chips.first()) }
+        if (!keep && current.searchText == null) {
+            _state.update { it.copy(selected = null) }
+            load()
         }
     }
 

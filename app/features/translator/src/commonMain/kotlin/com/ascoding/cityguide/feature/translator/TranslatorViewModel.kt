@@ -39,13 +39,16 @@ class TranslatorViewModel(private val repository: TranslatorRepository) : ViewMo
         if (it.from.looksLikeOther(typed.text, it.to)) typed.copy(from = it.to, to = it.from) else typed
     }
 
-    /** Язык речи выбран заранее, поэтому здесь его не угадываем. null — распознать не удалось. */
+    /**
+     * Сказанное заменяет прежний текст: голосом обычно вводят уже следующую фразу.
+     * Язык речи выбран заранее, поэтому здесь его не угадываем. null — распознать не удалось.
+     */
     fun onVoiceResult(speech: String?) {
         if (speech.isNullOrBlank()) {
             job?.cancel()
             _state.update { it.copy(result = TranslationResult.Error("Не удалось распознать речь")) }
         } else {
-            change { it.copy(text = "${it.text} $speech".trim().take(ApiContract.MAX_TRANSLATE_LENGTH)) }
+            change { it.copy(text = speech.trim().take(ApiContract.MAX_TRANSLATE_LENGTH)) }
         }
     }
 

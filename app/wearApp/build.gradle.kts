@@ -21,6 +21,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodelCompose)
     implementation(libs.androidx.lifecycle.runtimeCompose)
     implementation(libs.wear.composeMaterial3)
+    // Принимает место, отправленное с телефона
+    implementation(libs.playServices.wearable)
 
     testImplementation(libs.kotlin.testJunit)
     testImplementation(libs.kotlinx.coroutinesTest)

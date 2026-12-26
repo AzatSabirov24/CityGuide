@@ -19,6 +19,21 @@ private val categoryStems: Map<Category, List<String>> = mapOf(
     Category.HOSPITAL to listOf("больниц", "клиник", "поликлиник", "госпитал", "врач", "hospital", "clinic"),
     Category.PHARMACY to listOf("аптек", "лекарств", "pharmacy"),
     Category.UNIVERSITY to listOf("вуз", "университет", "институт", "колледж", "академи", "university", "college"),
+    Category.ENTERTAINMENT to listOf("развлечени", "кино", "кинотеатр", "театр", "боулинг", "квест", "cinema", "theatre"),
+    Category.PLAYGROUND to listOf("детская площадк", "детские площадк", "playground"),
+    Category.CLOTHES to listOf("одежд", "обув", "clothes", "shoes"),
+    Category.ELECTRONICS to listOf("электроник", "electronics"),
+    Category.GIFTS to listOf("цвет", "подар", "flowers", "gifts"),
+    Category.BEAUTY to listOf("салон красоты", "салоны красоты", "парикмахерск", "барбершоп", "beauty"),
+    Category.LAUNDRY to listOf("прачечн", "химчистк", "laundry"),
+    Category.POST to listOf("почт", "post office"),
+    Category.PETS to listOf("ветклиник", "ветеринар", "зоомагазин", "vet"),
+    Category.DENTIST to listOf("стоматолог", "зубн", "dentist"),
+    Category.FUEL to listOf("заправк", "азс", "бензин", "gas station"),
+    Category.CAR_SERVICE to listOf("автосервис", "шиномонтаж", "автомойк", "car wash"),
+    Category.TOILET to listOf("туалет", "toilet", "wc"),
+    Category.SCHOOL to listOf("школ", "детский сад", "детские сады", "school"),
+    Category.LIBRARY to listOf("библиотек", "library"),
 )
 
 /** Самые длинные русские окончания: «больниц-ами», «парк-ами». Дальше уже другое слово: «бар-бершоп». */
