@@ -45,11 +45,18 @@ class TranslatorViewModel(private val repository: TranslatorRepository) : ViewMo
      */
     fun onVoiceResult(speech: String?) {
         if (speech.isNullOrBlank()) {
-            job?.cancel()
-            _state.update { it.copy(result = TranslationResult.Error("Не удалось распознать речь")) }
+            showVoiceError("Не удалось распознать речь")
         } else {
             change { it.copy(text = speech.trim().take(ApiContract.MAX_TRANSLATE_LENGTH)) }
         }
+    }
+
+    fun onVoiceDenied() =
+        showVoiceError("Нет доступа к микрофону или распознаванию речи. Разрешите его в настройках телефона")
+
+    private fun showVoiceError(message: String) {
+        job?.cancel()
+        _state.update { it.copy(result = TranslationResult.Error(message)) }
     }
 
     /** Выбрали язык другой стороны — меняем стороны местами. */

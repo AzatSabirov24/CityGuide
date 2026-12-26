@@ -99,6 +99,14 @@ class TranslatorViewModelTest {
     }
 
     @Test
+    fun deniedMicrophoneKeepsText() {
+        vm.onTextChange("вокзал")
+        vm.onVoiceDenied()
+        assertEquals("вокзал", vm.state.value.text)
+        assertIs<TranslationResult.Error>(vm.state.value.result)
+    }
+
+    @Test
     fun clearingRemovesTranslationAndKeepsLanguages() = runTest(dispatcher) {
         vm.onTextChange("station")
         vm.onTranslate()
