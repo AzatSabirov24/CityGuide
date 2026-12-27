@@ -185,7 +185,14 @@ class PostgresPlacesRepositoryTest {
     @Test
     fun `new city becomes available after import and can share places with a neighbour`() = runBlocking {
         val area = BoundingBox(76.8, 43.1, 77.2, 43.4)
-        val city = City("N1", "Талгар", "Казахстан", 43.3, 77.2)
+        val city = City(
+            id = "N1",
+            name = "Талгар",
+            country = "Казахстан",
+            lat = 43.3,
+            lon = 77.2,
+            nameLocal = "Талғар",
+        )
         cities.add(FoundCity(city.copy(available = false), "Talgar", "Талғар", area), listOf("ru", "en"))
         assertNull(cities.findImported("N1"))
 

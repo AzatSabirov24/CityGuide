@@ -131,6 +131,7 @@ class PostgresCitiesRepository(
     private fun ResultRow.toCity() = City(
         id = this[CitiesTable.id],
         name = this[CitiesTable.name],
+        nameLocal = this[CitiesTable.nameLocal],
         country = this[CitiesTable.country],
         lat = this[CitiesTable.lat],
         lon = this[CitiesTable.lon],
