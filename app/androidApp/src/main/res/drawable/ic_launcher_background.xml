@@ -17,20 +17,4 @@
                 android:type="linear" />
         </aapt:attr>
     </path>
-    <path
-        android:pathData="M-4,46C16,42 26,30 44,28C66,26 84,40 112,32"
-        android:strokeWidth="3.5"
-        android:strokeColor="#29FFFFFF" />
-    <path
-        android:pathData="M-4,72C20,66 34,82 60,78C82,75 90,62 112,64"
-        android:strokeWidth="3.5"
-        android:strokeColor="#29FFFFFF" />
-    <path
-        android:pathData="M34,-4C28,20 38,44 32,66C28,84 34,98 32,112"
-        android:strokeWidth="3.5"
-        android:strokeColor="#29FFFFFF" />
-    <path
-        android:pathData="M80,-4C74,20 84,46 77,68C73,84 80,98 78,112"
-        android:strokeWidth="3.5"
-        android:strokeColor="#29FFFFFF" />
 </vector>
