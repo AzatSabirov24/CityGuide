@@ -12,4 +12,5 @@ data class City(
     val lon: Double,
     /** false — найден в OpenStreetMap, но его места ещё не загружены на сервер. */
     val available: Boolean = true,
+    val nameLocal: String? = null,
 )

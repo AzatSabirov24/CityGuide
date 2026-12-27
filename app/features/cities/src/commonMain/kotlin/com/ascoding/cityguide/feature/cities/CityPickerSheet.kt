@@ -149,6 +149,9 @@ private fun CityList(
     LazyColumn(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize()) {
         items(cities, key = { it.id }) { city ->
             val selected = city.id == currentCityId
+            val subtitle = city.subtitle {
+                it.nameLocal != null && it.name != it.nameLocal
+            }
             ListItem(
                 leadingContent = if (city.available) {
                     { RadioButton(selected = selected, onClick = null) }
@@ -160,7 +163,7 @@ private fun CityList(
                 } else {
                     { Button(onClick = { onDownload(city) }, enabled = canDownload) { Text("Добавить") } }
                 },
-                supportingContent = { Text(city.country) },
+                supportingContent = { Text(subtitle) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = if (city.available) {
                     Modifier.selectable(selected, role = Role.RadioButton) { onCitySelected(city) }
@@ -184,3 +187,6 @@ private fun CityList(
 private fun Centered(content: @Composable () -> Unit) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
 }
+
+private fun City.subtitle(showLocalName: (City) -> Boolean): String =
+    if (showLocalName(this)) "$nameLocal · $country" else country
